@@ -27,15 +27,17 @@ function card(notice, today) {
   const days = notice.end ? (Date.parse(notice.end) - Date.parse(today)) / 864e5 : null;
   const deadline = notice.canceled ? '취소' : days === null ? '일정 확인 필요' :
     days < 0 ? '접수 종료' : days === 0 ? '오늘 마감' : 'D-' + days;
+  const urgency = notice.canceled ? 'house-canceled' :
+    days !== null && days >= 0 && days <= 3 ? 'house-soon' : '';
   summary.append(element('strong', notice.name), element('span', `${notice.area || '서울'} · ${notice.kind}`, 'muted'),
-    element('span', `${date} · ${deadline}`, days !== null && days >= 0 && days <= 3 ? 'house-soon' : 'muted'));
+    element('span', date, 'muted'), element('span', deadline, urgency ? 'house-label ' + urgency : 'muted'));
   if (notice.firstSeen && dayInKorea(new Date(notice.firstSeen)) >= shiftDay(today, -6)) {
     summary.append(element('span', '신규 수집', 'house-new'));
   }
   const prices = notice.units.map(unit => unit.price).filter(value => value > 0);
   const min = prices.length ? Math.min(...prices) : null;
   const max = prices.length ? Math.max(...prices) : null;
-  summary.append(element('span', '분양가 ' + (min !== max ? `${won(min)} ~ ${won(max)}` : won(min))));
+  summary.append(element('span', '분양가 ' + (min !== max ? `${won(min)} ~ ${won(max)}` : won(min)), min === null ? 'muted' : 'house-price'));
   details.append(summary);
   const body = element('div', '', 'house-card-body');
   for (const unit of notice.units) {
@@ -71,8 +73,10 @@ function render() {
   section.querySelector('[data-total]').textContent = collected ? candidates.filter(row => !row.canceled).length + '건' : '—';
   section.querySelector('[data-new]').textContent = collected ? candidates.filter(row => row.firstSeen &&
     dayInKorea(new Date(row.firstSeen)) >= week.start && dayInKorea(new Date(row.firstSeen)) <= week.end).length + '건' : '—';
-  section.querySelector('[data-soon]').textContent = collected ? candidates.filter(row =>
-    !row.canceled && row.end >= today && row.end <= shiftDay(today, 3)).length + '건' : '—';
+  const closingSoon = candidates.filter(row => !row.canceled && row.end >= today && row.end <= shiftDay(today, 3)).length;
+  const deadlineMetric = section.querySelector('[data-soon]');
+  deadlineMetric.textContent = collected ? closingSoon + '건' : '—';
+  deadlineMetric.parentElement.classList.toggle('has-deadline', collected && closingSoon > 0);
   list.replaceChildren(...rows.map(row => card(row, today)));
   if (!rows.length) list.append(element('p', '표시할 공고가 없습니다.', 'muted'));
   section.querySelector('[data-sources]').replaceChildren(...Object.entries(labels).map(([key, label]) => {
@@ -86,6 +90,7 @@ function render() {
 async function refresh() {
   if (loading) return;
   loading = true;
+  status.classList.remove('house-warning');
   status.textContent = '배포된 청약 데이터를 불러오는 중입니다.';
   try {
     const response = await fetch(new URL('house/house.json', appRoot(import.meta.url)), { cache: 'no-cache' });
@@ -94,9 +99,11 @@ async function refresh() {
     render();
     status.textContent = '마지막 수집 시도 ' + formatTime(feed.updatedAt);
     if (Object.values(feed.sources).some(entry => entry.status === 'failed')) {
+      status.classList.add('house-warning');
       status.textContent += ' · 일부 수집 실패. 마지막 정상 데이터를 표시합니다.';
     }
   } catch {
+    status.classList.add('house-warning');
     status.textContent = '배포 데이터를 불러오지 못했습니다.';
   } finally {
     loading = false;
