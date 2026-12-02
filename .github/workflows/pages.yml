@@ -57,6 +57,8 @@ jobs:
         run: node scripts/collect-house.mjs "$RUNNER_TEMP/house-verification.json" verify
   deploy:
     if: github.event_name != 'pull_request'
+    env:
+      PAGES_ARTIFACT: github-pages-${{ github.run_attempt }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -104,7 +106,37 @@ jobs:
           JS
       - uses: actions/upload-pages-artifact@v3
         with:
+          name: ${{ env.PAGES_ARTIFACT }}
           path: ${{ runner.temp }}/pages
+      - name: Allow Pages artifact indexing
+        run: sleep 15
       - id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT }}
+      - name: Verify published HOUSE page and feed
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          site="${PAGE_URL%/}"
+          staged="$RUNNER_TEMP/pages/house/house.json"
+          for attempt in {1..12}; do
+            if curl -fsS --max-time 15 "$site/?pages_run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$RUNNER_TEMP/live-index.html" &&
+               grep -q 'id="house-title"' "$RUNNER_TEMP/live-index.html" &&
+               curl -fsS --max-time 15 "$site/house/house.json?pages_run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$RUNNER_TEMP/live-house.json" &&
+               cmp -s "$staged" "$RUNNER_TEMP/live-house.json"; then
+              node --input-type=module - "$staged" <<'JS'
+          import { readFileSync } from 'node:fs';
+          import { readHouse, uniqueNotices } from './house/data.js';
+          const feed = readHouse(JSON.parse(readFileSync(process.argv[2], 'utf8')));
+          const counts = Object.entries(feed.sources).map(([name, source]) =>
+            `${name} ${source.status}, Seoul ${source.seoulRecords ?? 'unverified'}`).join('; ');
+          console.log(`::notice title=Published HOUSE::${feed.updatedAt}; ${uniqueNotices(feed.notices).length} notices; ${counts}`);
+          JS
+              exit 0
+            fi
+            sleep 5
+          done
+          echo '::error::Published Pages did not return the staged HOUSE content'
+          exit 1
 
