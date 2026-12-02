@@ -10,8 +10,14 @@
   color-scheme: light;
   --paper: #f7f6f0;
   --surface: #fffefa;
-  --ink: #252e26;
-  --muted: #526154;
+  --ink: #19231d;
+  --muted: #38483e;
+  --focus-ink: #243c83;
+  --focus-soft: #eef2ff;
+  --focus-border: #4f64ae;
+  --warning-ink: #713b08;
+  --warning-soft: #fff1d4;
+  --warning-border: #a8611a;
   --line: #d9dfd4;
   --green: #315a3b;
   --green-soft: #e6eee0;
@@ -50,13 +56,14 @@ button, summary { cursor: pointer; }
   display: block; padding: 10px 12px; min-height: 42px; border-radius: 8px;
   color: var(--muted); font-size: .9rem; font-weight: 650; text-decoration: none;
 }
-.studio-nav a:hover, .studio-nav a[aria-current] { background: var(--green-soft); color: var(--green); }
+.studio-nav a:hover { background: var(--green-soft); color: var(--green); }
+.studio-nav a[aria-current] { background: var(--green); color: #fff; }
 .shell { min-width: 0; display: grid; gap: 12px; }
 .shell [id] { scroll-margin-top: 16px; }
 .hero { margin-bottom: 6px; }
 .hero h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.25rem); font-weight: 780; letter-spacing: -.045em; }
 .hero p { margin: 6px 0 0; }
-.muted { color: var(--muted); font-size: .83rem; line-height: 1.65; }
+.muted { color: var(--muted); font-size: .9rem; line-height: 1.65; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 36px; border: 1px solid var(--line); border-radius: 8px;
@@ -82,11 +89,12 @@ button, summary { cursor: pointer; }
 .shell > details[open] > summary { margin-bottom: 12px; border-bottom: 1px solid var(--line); }
 .shell > details[open] > summary::after { transform: rotate(135deg); }
 .shell > details[open] { padding-bottom: 18px; }
-.summary-note { color: var(--muted); font-size: .82rem; font-weight: 450; }
+.summary-note { color: var(--muted); font-size: .9rem; font-weight: 500; }
 .shell > .house-panel { background: #f2f6ed; border-color: #cfdccb; }
 
 .shell > .mind { background: #eef3e9; border-color: #d2dfce; margin: 0; }
-.mind-heading h2 { font-size: 1.15rem; font-weight: 740; line-height: 1.4; }
+.mind-heading h2 { font-size: 1.3rem; font-weight: 780; line-height: 1.4; }
+.mind-heading { margin-bottom: 12px; }
 .mind-layout { grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr); gap: clamp(16px, 3vw, 38px); }
 .mind .secretary { display: flex; align-items: center; gap: 3px; padding-top: 4px; }
 .mind-orbit { width: min(100%, 260px); }
@@ -101,21 +109,44 @@ button, summary { cursor: pointer; }
 .mind-segment .track { stroke: #c8d6c2; }
 .mind-segment.selected .track { stroke: #bacbb2; }
 .mind-segment .experience { stroke: #3d754c; }
-.mind-segment .ability { stroke: #8a632b; }
+.mind-segment .ability { stroke: var(--focus-border); }
 .mind-segment text { fill: #465b47; }
 .mind-segment.selected text { fill: #233b28; }
 .mind-domains button, .ota-controls select {
-  min-height: 36px; color: var(--ink); background: var(--surface); border-color: var(--line);
+  min-height: 38px; color: var(--ink); background: var(--surface); border-color: #b7c6b6;
+  font-size: .85rem;
 }
 .mind-domains button[aria-pressed="true"], .house-controls button[aria-pressed="true"] {
-  color: var(--green); background: var(--green-soft); border-color: #6b8a65;
+  color: #fff; background: var(--green); border-color: var(--green); font-weight: 750;
 }
 .mind-detail dl > div, .house-metrics div, .wow-routes section {
   background: var(--surface); border-color: var(--line);
 }
 .mind-experience dt, #mind-change, #ota-briefing, .house-new { color: var(--green); }
-.mind-evaluation dt, .house-soon { color: #795322; }
+.mind-detail h3 { font-size: 1.15rem; }
+.mind-detail dt { font-size: .88rem; font-weight: 700; }
+.mind-detail dd:not(.muted) {
+  font-size: clamp(1.35rem, 2.5vw, 1.85rem); font-weight: 780;
+  line-height: 1.35; font-variant-numeric: tabular-nums;
+}
+.mind-detail dd.muted { font-size: .84rem; line-height: 1.55; }
+.mind-detail dl > .mind-evaluation {
+  background: var(--focus-soft); border-color: #c2cdf1; border-inline-start: 4px solid var(--focus-border);
+}
+.mind-evaluation dt, #mind-evaluation { color: var(--focus-ink); }
+.house-soon, .house-warning { color: var(--warning-ink); }
 .house-metrics div { border: 1px solid var(--line); }
+.house-metrics dt { font-size: .86rem; font-weight: 700; }
+.house-metrics dd { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.house-metrics .has-deadline, .house-warning {
+  background: var(--warning-soft); border: 1px solid var(--warning-border); color: var(--warning-ink);
+}
+.house-warning { border-radius: 8px; padding: 9px 12px; font-weight: 650; }
+.house-label { border-radius: 6px; padding: 3px 8px; font-size: .84rem; font-weight: 750; }
+.house-soon { background: var(--warning-soft); }
+.house-canceled { color: #8b2c2b; background: #fbe7e4; }
+.house-card summary > strong { font-size: 1.04rem; }
+.house-card summary > .house-price { color: var(--focus-ink); font-weight: 750; }
 .house-card { border-color: var(--line); background: var(--surface); }
 .wow-routes h4 + div, .wow-routes strong { color: var(--ink); }
 .hina-ota progress, input[type="checkbox"] { accent-color: var(--green); }
@@ -172,9 +203,10 @@ button, summary { cursor: pointer; }
   .header-inner, .workspace { padding-inline: 14px; }
   .workspace { padding-top: 14px; }
   .mind-layout, .layout { grid-template-columns: minmax(0, 1fr); }
+  .mind-detail { grid-row: 1; }
   .mind-orbit { width: min(100%, 205px); }
   .shell > details.panel > summary { grid-template-columns: auto 1fr 8px; gap: 8px; }
-  .summary-note { font-size: .74rem; }
+  .summary-note { font-size: .82rem; }
 }
 </style>
 </head>
@@ -199,7 +231,7 @@ button, summary { cursor: pointer; }
     </ul>
   </nav>
   <main class="shell" id="dashboard">
-    <div class="hero"><h1>AI-Studio 대시보드</h1><p class="muted">히나의 학습 기록, 서울 청약, 게임 시세를 한곳에서 확인하세요.</p></div>
+    <div class="hero"><h1>AI-Studio 대시보드</h1><p class="muted">히나 학습 기록 · 서울 청약 · 게임 시세</p></div>
 <section class="panel mind" id="hina-mind" aria-labelledby="mind-title">
   <div class="mind-heading">
     <h2 id="mind-title">HINA MIND</h2>
