@@ -20,7 +20,15 @@ async function request(endpoint, key, parameters, format) {
   try {
     response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(20000) });
   } catch { throw new Error('network-error'); }
-  if (!response.ok) throw new Error('http-' + response.status);
+  if (!response.ok) {
+    let providerCode;
+    try {
+      const body = await response.text();
+      const code = /<(?:returnReasonCode|resultCode)>\s*(\d{1,3})\s*<\//.exec(body)?.[1];
+      if (code) providerCode = '-provider-' + code;
+    } catch { /* Retain the HTTP status when the provider does not give a code. */ }
+    throw new Error('http-' + response.status + (providerCode ?? ''));
+  }
   try { return await (format === 'xml' ? response.text() : response.json()); }
   catch { throw new Error('invalid-response'); }
 }
@@ -93,8 +101,8 @@ export function applyNotice(row, source) {
 export async function collectApply(source, since) {
   const key = credential('DATA_GO_KR_API_KEY');
   const random = source === 'random';
-  const detail = random ? 'getAPTRemndrLttotPblancDetail' : 'getAPTLttotPblancDetail';
-  const model = random ? 'getAPTRemndrLttotPblancMdl' : 'getAPTLttotPblancMdl';
+  const detail = random ? 'getRemndrLttotPblancDetail' : 'getAPTLttotPblancDetail';
+  const model = random ? 'getRemndrLttotPblancMdl' : 'getAPTLttotPblancMdl';
   const query = (endpoint, parameters) => pages(async page => applyPage(await request(
     applyRoot + endpoint, key, { ...parameters, page, perPage: 100 }, 'json')), 100);
   const raw = await query(detail, { 'cond[RCRIT_PBLANC_DE::GTE]': since });

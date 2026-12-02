@@ -29,7 +29,7 @@ export async function collectHouse(previous, collectors, now = new Date().toISOS
   const status = await Promise.all(Object.entries(collectors).map(async ([name, collect]) => {
     try { return [name, await collect()]; }
     catch (error) {
-      const message = /^(missing-key|invalid-key-encoding|network-error|http-\d{3}|invalid-response|invalid-pagination|page-limit|(?:applyhome|lh|molit)-(?:response|pagination|fields))$/.test(error.message)
+      const message = /^(missing-key|invalid-key-encoding|network-error|http-\d{3}(?:-provider-\d{1,3})?|invalid-response|invalid-pagination|page-limit|(?:applyhome|lh|molit)-(?:response|pagination|fields))$/.test(error.message)
         ? error.message : 'collection-error';
       return [name, null, message];
     }
