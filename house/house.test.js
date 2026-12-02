@@ -26,6 +26,7 @@ test('response-level errors do not pass as empty responses', () => {
   assert.throws(() => molitPage('<resultCode>30</resultCode><totalCount>0</totalCount>'));
   assert.equal(applyPage({ totalCount: 10, matchCount: 1, data: [listing] }).total, 1);
   assert.equal(lhPage([{ dsHeader: [{ SS_CODE: '00' }] }, { dsList: [{ ALL_CNT: '1' }] }]).total, 1);
+  assert.equal(lhPage([{ CMN: { CODE: 'SUCCESS', TOTAL_CNT: 1 } }, { dsList: [{}] }]).total, 1);
   assert.equal(molitPage('<resultCode>000</resultCode><totalCount>1</totalCount><item><aptNm>Test</aptNm></item>').rows.length, 1);
 });
 

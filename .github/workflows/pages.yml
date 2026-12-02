@@ -86,7 +86,7 @@ jobs:
           DATA_GO_KR_API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
           MOLIT_RTMS_API_KEY: ${{ secrets.MOLIT_RTMS_API_KEY }}
           LH_API_KEY: ${{ secrets.LH_API_KEY }}
-          HOUSE_MODE: ${{ github.event.schedule == '23 21 * * *' && 'retain' || 'collect' }}
+          HOUSE_MODE: ${{ github.event.schedule == '23 21 * * *' && 'retain' || github.event_name == 'workflow_dispatch' && 'manual' || 'collect' }}
         run: node scripts/collect-house.mjs "$RUNNER_TEMP/pages/house/house.json" "$HOUSE_MODE"
       - name: Record WoW Forever collection status
         run: |

@@ -60,8 +60,8 @@ async function main(outputPath, mode) {
   // Use the last complete calendar month so day one can still verify actual transactions.
   const month = shiftDay(today.slice(0, 7) + '-01', -1).slice(0, 7).replace('-', '');
   const collectors = { applyhome: () => collectApply('applyhome', since),
-    random: () => collectApply('random', since), lh: collectLh };
-  if (mode === 'verify' || dayInKorea(new Date(prior.sources.molit.lastSuccess ?? 0)) !== today) {
+    random: () => collectApply('random', since), lh: () => collectLh(since) };
+  if (['verify', 'manual'].includes(mode) || dayInKorea(new Date(prior.sources.molit.attemptedAt ?? 0)) !== today) {
     collectors.molit = () => collectMolit(month);
   }
   const next = await collectHouse(prior, collectors);

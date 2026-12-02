@@ -22,7 +22,7 @@ const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=
   css: 'text/css; charset=utf-8', png: 'image/png', gif: 'image/gif', webp: 'image/webp' };
 // A new release validator must not inherit a cooldown from a worker that
 // could not recognize the expanded file manifest.
-const checkRevision = 2;
+const checkRevision = 3;
 const empty = () => ({ channels: {}, releases: {}, history: [] });
 let queue = Promise.resolve();
 let download;

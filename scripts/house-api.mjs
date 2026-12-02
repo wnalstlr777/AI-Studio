@@ -129,20 +129,22 @@ const numberSupply = row => number(row.SUPLY_HSHLDCO ?? row.SUPLY_HSHLD_CO);
 
 export function lhPage(body) {
   const sections = Array.isArray(body) ? body : [body];
+  const common = sections.find(part => part?.CMN)?.CMN;
   const header = sections.find(part => Array.isArray(part?.dsHeader))?.dsHeader?.[0];
   const rows = sections.find(part => Array.isArray(part?.dsList))?.dsList;
-  if (!['0', '00'].includes(str(header?.SS_CODE)) || !Array.isArray(rows)) throw new Error('lh-response');
-  const total = number(rows[0]?.ALL_CNT ?? header.ALL_CNT);
+  const code = str(common?.CODE ?? header?.SS_CODE);
+  if (!['SUCCESS', '0', '00', '000'].includes(code) || !Array.isArray(rows)) throw new Error('lh-response');
+  const total = number(common?.TOTAL_CNT ?? rows[0]?.ALL_CNT ?? header?.ALL_CNT);
   if (rows.length && total === null) throw new Error('lh-pagination');
   return { rows, total: total ?? 0 };
 }
 
-export async function collectLh() {
+export async function collectLh(since) {
   const key = credential('LH_API_KEY');
   const rows = await pages(async page => lhPage(await request(lhUrl, key,
-    { PG_SZ: 100, PAGE: page, CNP_CD: '11' }, 'json')), 100);
+    { PG_SZ: 50, PAGE: page, CNP_CD_NM: '서울특별시', PAN_NT_ST_DT: since.replaceAll('-', '.') }, 'json')), 50);
   const notices = rows.flatMap(row => {
-    const region = str(row.CNP_NM);
+    const region = str(row.CNP_CD_NM || row.CNP_NM);
     if (!seoul.test(region)) return [];
     const kind = str(row.UPP_AIS_TP_NM || row.AIS_TP_CD_NM);
     const rental = /임대|전세|행복주택/.test(kind);
@@ -153,7 +155,7 @@ export async function collectLh() {
     const name = str(row.PAN_NM);
     if (!id || !name) throw new Error('lh-fields');
     return [{ id: 'lh:' + id, source: 'lh', name, kind, rental, area: region,
-      start, end, published: date(row.PAN_DT), winner: '', moveIn: null,
+      start, end, published: date(row.PAN_DT || row.PAN_NT_ST_DT), winner: '', moveIn: null,
       canceled: /취소/.test(str(row.PAN_SS) + ' ' + name), units: [],
       url: officialLink(row.DTL_URL || row.PAN_DTL_URL, 'lh.or.kr') }];
   });
