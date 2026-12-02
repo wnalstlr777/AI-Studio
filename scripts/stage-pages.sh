@@ -13,8 +13,9 @@ web_paths=(
   games/market-data.js games/wow-panel.css games/wow-panel.js
   shared/hina mind/mind.css mind/mind.js mind/domains.js mind/public-summary.js
 )
+house_paths=(house/data.js house/panel.js house/panel.css)
 mkdir -p "$destination"
-git archive HEAD -- "${web_paths[@]}" docs/hina-gifs mind/survival-summary.json games/wow-daily.json |
+git archive HEAD -- "${web_paths[@]}" "${house_paths[@]}" docs/hina-gifs mind/survival-summary.json games/wow-daily.json house/house.json |
   tar -x -C "$destination"
 if [[ -n "$(find "$destination" -type l -print -quit)" ]]; then
   printf 'Pages staging cannot contain symbolic links\n' >&2
@@ -29,6 +30,9 @@ if [[ -n "${HINA_OTA_DEV_REF:-}" ]]; then
   git check-ref-format "$ref"
   preview=$(mktemp -d)
   trap 'rm -rf -- "$preview"' EXIT
+  if git cat-file -e "$ref:house/panel.js"; then
+    web_paths+=("${house_paths[@]}")
+  fi
   git archive "$ref" -- "${web_paths[@]}" | tar -x -C "$preview"
   node scripts/build-ota.mjs "$destination" "$preview" development
 fi

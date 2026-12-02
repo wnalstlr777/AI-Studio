@@ -1,6 +1,7 @@
 import { CHANNELS, MAX_MANIFEST, PROTOCOL, sha256, validateRelease, verifyEnvelope } from './ota/protocol.js';
 import { releaseMarker } from './ota/location.js';
 import { trustedKeys } from './ota/trust.js';
+import { readHouse } from './house/data.js';
 import { readMarket } from './games/market-data.js';
 import { readPublicSummary } from './mind/public-summary.js';
 
@@ -13,6 +14,7 @@ const metaKey = url('ota/_local/state');
 const feeds = new Map([
   [url('mind/survival-summary.json'), { validate: readPublicSummary, limit: 4096 }],
   [url('games/wow-daily.json'), { validate: readMarket, limit: 16384 }],
+  [url('house/house.json'), { validate: readHouse, limit: 4 * 1024 * 1024 }],
 ]);
 const blobKey = hash => url('ota/blobs/' + hash);
 const releaseURL = (channel, sequence) => url(`${releaseMarker}${channel}/${sequence}/index.html`);
@@ -20,7 +22,7 @@ const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=
   css: 'text/css; charset=utf-8', png: 'image/png', gif: 'image/gif', webp: 'image/webp' };
 // A new release validator must not inherit a cooldown from a worker that
 // could not recognize the expanded file manifest.
-const checkRevision = 2;
+const checkRevision = 3;
 const empty = () => ({ channels: {}, releases: {}, history: [] });
 let queue = Promise.resolve();
 let download;

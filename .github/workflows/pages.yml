@@ -11,13 +11,22 @@ on:
       - 'scripts/build-ota.mjs'
       - 'mind/**'
       - 'games/**'
+      - 'house/**'
+      - 'scripts/*house*.mjs'
       - 'scripts/refresh-wow-market.mjs'
       - 'scripts/stage-wow-market.sh'
       - 'scripts/validate-mind-summary.mjs'
       - 'scripts/stage-pages.sh'
       - 'shared/hina/**'
       - '.github/workflows/pages.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'house/**'
+      - 'scripts/*house*.mjs'
+      - '.github/workflows/pages.yml'
   schedule:
+    - cron: '17 3,9,15,21 * * *' # 00:17, 06:17, 12:17, 18:17 KST
     - cron: '23 21 * * *' # 06:23 KST
   workflow_dispatch:
 permissions:
@@ -25,10 +34,29 @@ permissions:
   pages: write
   id-token: write
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: ${{ github.event_name == 'pull_request' && format('house-review-{0}', github.event.number) || 'pages' }}
+  cancel-in-progress: false
 jobs:
+  house-review:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test house/house.test.js
+      - name: Verify live HOUSE API responses
+        env:
+          DATA_GO_KR_API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
+          MOLIT_RTMS_API_KEY: ${{ secrets.MOLIT_RTMS_API_KEY }}
+          LH_API_KEY: ${{ secrets.LH_API_KEY }}
+        run: node scripts/collect-house.mjs "$RUNNER_TEMP/house-verification.json" verify
   deploy:
+    if: github.event_name != 'pull_request'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -40,7 +68,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test ota/protocol.test.js mind/mind.test.js games/wow-market.test.js
+      - run: node --test ota/protocol.test.js mind/mind.test.js games/wow-market.test.js house/house.test.js
       - run: node desktop/scripts/validate-asset-manifest.mjs
       - run: node desktop/scripts/validate-asset-manifest.mjs idle-manifest.json
       - uses: actions/configure-pages@v5
@@ -50,8 +78,16 @@ jobs:
           HINA_OTA_DEVELOPMENT_KEY: ${{ secrets.HINA_OTA_DEVELOPMENT_KEY }}
           WOW_BLIZZARD_CLIENT_ID: ${{ secrets.WOW_BLIZZARD_CLIENT_ID }}
           WOW_BLIZZARD_CLIENT_SECRET: ${{ secrets.WOW_BLIZZARD_CLIENT_SECRET }}
+          HOUSE_ONLY_SCHEDULE: ${{ github.event.schedule == '17 3,9,15,21 * * *' && 'true' || 'false' }}
           HINA_OTA_DEV_REF: ${{ vars.HINA_OTA_DEV_REF }}
         run: bash scripts/stage-pages.sh "$RUNNER_TEMP/pages"
+      - name: Prepare HOUSE public feed
+        env:
+          DATA_GO_KR_API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
+          MOLIT_RTMS_API_KEY: ${{ secrets.MOLIT_RTMS_API_KEY }}
+          LH_API_KEY: ${{ secrets.LH_API_KEY }}
+          HOUSE_MODE: ${{ github.event.schedule == '23 21 * * *' && 'retain' || github.event_name == 'workflow_dispatch' && 'manual' || 'collect' }}
+        run: node scripts/collect-house.mjs "$RUNNER_TEMP/pages/house/house.json" "$HOUSE_MODE"
       - name: Record WoW Forever collection status
         run: |
           node --input-type=module - "$RUNNER_TEMP/pages/games/wow-daily.json" <<'JS' >> "$GITHUB_STEP_SUMMARY"

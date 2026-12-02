@@ -33,6 +33,9 @@ const paths = [
     .map(name => 'shared/hina/' + name + '.js'),
   ...bundleAssets.map(name => 'shared/hina/assets/' + name),
 ];
+if ((await readSource('index.html', 'utf8')).includes('./house/panel.js')) {
+  paths.push('house/panel.js', 'house/panel.css', 'house/data.js');
+}
 const contents = new Map();
 for (const path of paths) contents.set(path, await readSource(path));
 const files = [...contents].map(([path, bytes]) => ({ path, bytes: bytes.length, sha256: digest(bytes) }));

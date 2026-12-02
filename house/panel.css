@@ -1,0 +1,16 @@
+.shell > .house-panel { background: #202d34; border-color: #3f5660; }
+.house-panel > summary { color: #b9d9e0; }
+.house-controls, .house-metrics { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.house-controls + .house-controls { margin-top: 12px; }
+.house-controls button[aria-pressed="true"] { border-color: #a3d4de; color: #b9d9e0; }
+.house-metrics { margin: 12px 0; }
+.house-metrics div { flex: 1 1 90px; padding: 10px 12px; background: #273940; border-radius: 8px; }
+.house-metrics dd { margin: 3px 0 0; font-weight: 700; }
+.house-card { border: 1px solid #405963; border-radius: 8px; padding: 10px 12px; margin: 8px 0; }
+.house-card summary { cursor: pointer; overflow-wrap: anywhere; }
+.house-card summary span { display: inline-block; margin: 3px 10px 0 0; }
+.house-card summary strong { display: inline-block; margin-right: 10px; }
+.house-card-body { margin-top: 10px; }
+.house-soon { color: #f4dc9a; }
+.house-new { color: #aed9ba; }
+.house-sources { padding-inline-start: 20px; overflow-wrap: anywhere; }
