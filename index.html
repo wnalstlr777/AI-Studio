@@ -92,7 +92,29 @@ button, summary { cursor: pointer; }
 .summary-note { color: var(--muted); font-size: .9rem; font-weight: 500; }
 .shell > .house-panel { background: #f2f6ed; border-color: #cfdccb; }
 
-.shell > .mind { background: #eef3e9; border-color: #d2dfce; margin: 0; }
+.shell > .mind {
+  position: relative;
+  isolation: isolate;
+  margin: 0;
+  border-color: #cdd9ca;
+  background:
+    radial-gradient(ellipse at 12% 80%, #c4d3b6 0%, transparent 51%),
+    radial-gradient(ellipse at 92% 10%, #d8e3ce 0%, transparent 56%),
+    #f5f0e7;
+}
+.shell > .mind::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  border: 1px solid #fff;
+  background: rgb(255 254 250 / 54%);
+}
+@supports (backdrop-filter: blur(12px)) {
+  .shell > .mind::before { backdrop-filter: blur(12px); }
+}
 .mind-heading h2 { font-size: 1.3rem; font-weight: 780; line-height: 1.4; }
 .mind-heading { margin-bottom: 12px; }
 .mind-layout { grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr); gap: clamp(16px, 3vw, 38px); }
