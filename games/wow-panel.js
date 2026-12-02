@@ -31,8 +31,8 @@ function renderPicks(id, choices, empty) {
       if (index) details.append(' · ');
       const span = document.createElement('span');
       span.textContent = part;
-      if (part.startsWith('현재 판매가')) span.style.color = '#FFD166';
-      if (part.startsWith('예상 차익')) span.style.color = part.includes('−') ? '#FF7777' : '#65D98B';
+      if (part.startsWith('현재 판매가')) span.style.color = 'var(--market-price, #FFD166)';
+      if (part.startsWith('예상 차익')) span.style.color = part.includes('−') ? 'var(--market-loss, #FF7777)' : 'var(--market-gain, #65D98B)';
       details.append(span);
     }
     item.append(title, details);
