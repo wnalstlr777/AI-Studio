@@ -34,7 +34,8 @@
 .shell > details.panel > summary + div{margin-top:0}
 .mind .secretary-figure{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:59%;height:60%;margin:0}
 .mind .secretary-figure img{display:block;transform:translateY(-11%)}
-</style></head><body><div class="shell">
+</style><link rel="stylesheet" href="./house/panel.css">
+</head><body><div class="shell">
 <header><div class="brand"><div class="logo">✳</div><div><div class="eyebrow">Development control center</div><h1>MS 사무실 <span style="font-weight:400;color:#7291a5">/ v0.1</span></h1></div></div><nav class="header-actions"><a class="btn" href="https://github.com/wnalstlr777/AI-Studio/actions" target="_blank" rel="noopener">⚙ QA 실행 기록 ↗</a><a class="btn" href="https://github.com/wnalstlr777/AI-Studio" target="_blank" rel="noopener">⌘ GitHub ↗</a></nav></header>
 <div class="hero"><div><div class="eyebrow">Welcome to your workspace</div><h2>MS 사무실</h2><div class="muted">Sea와 HINA를 위한 공통 규칙 · 개발 · 자동 검수 관리 화면</div></div></div>
 <section class="panel mind" aria-labelledby="mind-title">
@@ -107,10 +108,38 @@
     <a class="link" href="https://github.com/vBaustad/Skillwright/tree/main/Data">포에버 제작법 자료</a>
   </div>
 </details>
+<details class="panel house-panel" aria-labelledby="house-title">
+  <summary id="house-title">HOUSE</summary>
+  <div class="house-controls" data-views role="group" aria-label="청약 기간">
+    <button class="btn" type="button" data-view="-1" aria-pressed="false">지난주</button>
+    <button class="btn" type="button" data-view="0" aria-pressed="true">이번 주</button>
+    <button class="btn" type="button" data-view="1" aria-pressed="false">다음 주</button>
+    <button class="btn" type="button" data-view="open" aria-pressed="false">접수 중</button>
+  </div>
+  <p data-range></p>
+  <dl class="house-metrics">
+    <div><dt>서울 청약</dt><dd data-total>—</dd></div>
+    <div><dt>신규 수집</dt><dd data-new>—</dd></div>
+    <div><dt>마감 임박</dt><dd data-soon>—</dd></div>
+  </dl>
+  <div class="house-controls">
+    <label><input type="checkbox" data-rental> 임대 보기</label>
+    <label><input type="checkbox" data-archived> 종료·취소·일정 미확인 포함</label>
+    <button class="btn" type="button" data-refresh>배포 데이터 새로고침</button>
+  </div>
+  <p class="muted" data-status role="status"></p>
+  <div data-notices></div>
+  <details>
+    <summary>수집 상태 및 출처</summary>
+    <ul class="house-sources muted" data-sources></ul>
+    <a class="link" href="https://www.i-sh.co.kr/">SH 공식 공고 사이트</a>
+    <span class="muted">· 자동 수집 미연동</span>
+  </details>
+</details>
 <div class="stats"><div class="stat"><small>연결 예정 프로젝트</small><b>02</b><small>Sea · HINA</small></div><div class="stat"><small>에이전트 역할</small><b>08</b><small>기획 · UI · 배경 · 캐릭터 · 모션 · 이펙트 · 개발 · QA</small></div><div class="stat"><small>자동 검수 구성</small><b>01</b><small>Sea 브라우저 스모크 테스트</small></div></div>
 <div class="layout"><section class="panel"><h3>👥 에이전트 오피스</h3><div class="muted">현재는 역할 시각화 화면입니다. 에이전트의 실시간 작업 상태는 아직 연결되지 않았어요.</div><div class="department-toolbar"><strong>게임 개발 부서</strong><span>부서를 선택해 업무 창 열기</span></div><div class="departments" id="departments"></div><section id="department-window" class="department-window" hidden aria-live="polite"><div class="department-heading"><div><div class="eyebrow">DEPARTMENT WORKSPACE</div><h3 id="department-title"></h3></div><button class="btn" id="department-close" aria-label="부서 창 닫기">닫기</button></div><p class="muted" id="department-summary"></p><h4>담당 업무</h4><ul id="department-duties"></ul><div class="issue-manager"><h4>최근 7일 이슈 <span id="department-issue-count">0건</span></h4><div id="department-issue-list" class="muted">등록된 이슈 없음</div><div class="issue-controls"><input id="department-issue-input" maxlength="160" placeholder="이슈 내용 입력" aria-label="이슈 내용"><button class="btn" id="department-add-issue">이슈 등록</button></div><p class="muted">이슈 기록은 이 브라우저에 저장됩니다. GitHub Issues 자동 연동은 아직 없습니다.</p></div><div class="department-meta"><span class="badge">역할 정의됨 · AI 실행 미연결</span><a class="link" href="https://github.com/wnalstlr777/AI-Studio/blob/main/AGENTS.md" target="_blank" rel="noopener">공통 규칙 보기</a></div></section><div class="line"></div><div class="line"></div><h3>📌 공통 개발 규칙</h3><div class="list"><div class="item"><div><strong>월드 UI 공통 규칙</strong><div><span>거리 · 가림 · 위치 · 캐릭터 겹침</span></div></div><a class="link" href="https://github.com/wnalstlr777/AI-Studio/blob/main/rules/world-ui.md" target="_blank" rel="noopener">보기 ↗</a></div><div class="item"><div><strong>에이전트 운영 규칙</strong><div><span>작업 분배 · 최소 수정 · 검수 보고</span></div></div><a class="link" href="https://github.com/wnalstlr777/AI-Studio/blob/main/AGENTS.md" target="_blank" rel="noopener">보기 ↗</a></div></div></section>
 <aside class="panel"><h3>🧪 Sea QA</h3><div class="muted">GitHub Actions의 실행 결과를 확인할 수 있어요.</div><div class="line"></div><div id="run-result">실행 기록을 확인하려면 아래 버튼을 눌러 주세요.</div><div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="check">↻ 결과 확인</button><a class="btn" href="https://github.com/wnalstlr777/AI-Studio/actions/workflows/sea-qa.yml" target="_blank" rel="noopener">Actions 열기 ↗</a></div><div class="line"></div><h3>🎮 프로젝트</h3><div class="list"><div class="item"><div><strong><span class="dot"></span>Sea</strong><div><span>Three.js · 양식 / 말풍선 QA</span></div></div><a class="link" href="https://wnalstlr777.github.io/Sea/" target="_blank" rel="noopener">게임 ↗</a></div><div class="item"><div><strong><span class="dot amber"></span>HINA</strong><div><span>Three.js · 검수 연결 예정</span></div></div><span class="badge">예정</span></div></div></aside></div><p class="foot">AI Studio v0.1 · 화면은 실제 AI 작업 실행기가 아닌 관리 대시보드입니다. QA 상태는 조회 가능할 때만 표시합니다.</p>
-</div><script type="module" src="./shared/hina/dashboard.js"></script><script type="module" src="./mind/mind.js"></script><script type="module" src="./ota/ui.js"></script><script type="module" src="./games/wow-panel.js"></script><script>
+</div><script type="module" src="./shared/hina/dashboard.js"></script><script type="module" src="./mind/mind.js"></script><script type="module" src="./ota/ui.js"></script><script type="module" src="./games/wow-panel.js"></script><script type="module" src="./house/panel.js"></script><script>
 (()=>{
 const defs=[
 ['기획팀','규칙 · 밸런스','게임 시스템과 목표 정의',['게임 규칙 및 상호작용 기획','밸런스·완료 조건 정의','기획 변경사항을 개발팀에 인계']],

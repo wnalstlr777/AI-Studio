@@ -7,6 +7,20 @@ if [[ -z "${WOW_BLIZZARD_CLIENT_ID:-}" && -z "${WOW_BLIZZARD_CLIENT_SECRET:-}" ]
   exit 0
 fi
 
+if [[ "${HOUSE_ONLY_SCHEDULE:-false}" == true ]]; then
+  previous=$(mktemp)
+  trap 'rm -f -- "$previous"' EXIT
+  curl --fail --silent --show-error --max-time 10 --max-filesize 16384 \
+    https://wnalstlr777.github.io/AI-Studio/games/wow-daily.json -o "$previous"
+  node --input-type=module - "$previous" "$destination" <<'JS'
+import { readFileSync, writeFileSync } from 'node:fs';
+import { readMarket } from './games/market-data.js';
+const summary = readMarket(JSON.parse(readFileSync(process.argv[2], 'utf8')));
+writeFileSync(process.argv[3], JSON.stringify(summary) + '\n');
+JS
+  exit
+fi
+
 if [[ "${GITHUB_EVENT_NAME:-}" == schedule ]]; then
   # A failed daily collection leaves the prior Pages deployment live.
   node scripts/refresh-wow-market.mjs "$destination"
