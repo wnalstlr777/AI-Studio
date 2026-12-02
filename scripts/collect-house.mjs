@@ -70,9 +70,12 @@ async function main(outputPath, mode) {
     row.start && row.start <= week.end && row.end >= week.start).length };
   await writeFile(outputPath, JSON.stringify(next) + '\n');
   for (const [name, entry] of Object.entries(next.sources)) {
-    console.log(`HOUSE ${name}: ${entry.status}${entry.error ? ' (' + entry.error + ')' : ''}; Seoul records: ${entry.seoulRecords ?? 'unverified'}`);
+    const summary = `HOUSE ${name}: ${entry.status}${entry.error ? ' (' + entry.error + ')' : ''}; source records: ${entry.records ?? 'unverified'}; Seoul records: ${entry.seoulRecords ?? 'unverified'}`;
+    console.log(mode === 'verify' && process.env.GITHUB_ACTIONS
+      ? `::${entry.status === 'failed' ? 'error' : 'notice'} title=HOUSE ${name}::${summary}`
+      : summary);
   }
-  const { applyhome, random, lh, molit } = next.sources;
+  const { applyhome, lh, molit } = next.sources;
   if (mode === 'verify' && (Object.values(next.sources).some(entry => entry.status !== 'ready') ||
       !applyhome.seoulRecords || !lh.records || !molit.seoulRecords)) {
     process.exitCode = 1;
