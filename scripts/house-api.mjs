@@ -133,7 +133,13 @@ export function lhPage(body) {
   const header = sections.find(part => Array.isArray(part?.dsHeader))?.dsHeader?.[0];
   const rows = sections.find(part => Array.isArray(part?.dsList))?.dsList;
   const code = str(common?.CODE ?? header?.SS_CODE);
-  if (!['SUCCESS', '0', '00', '000'].includes(code) || !Array.isArray(rows)) throw new Error('lh-response');
+  if (!['SUCCESS', '0', '00', '000'].includes(code) || !Array.isArray(rows)) {
+    const response = body?.response;
+    const shape = common ? 'common' : header ? 'header' : response ? 'response' : 'unknown';
+    const status = code || str(response?.header?.resultCode);
+    const safeStatus = /^(?:\d{1,5}|SUCCESS|ERROR|FAIL)$/.test(status) ? status : 'missing';
+    throw new Error(`lh-response-${shape}-${safeStatus}-${rows ? 'list' : 'no-list'}`);
+  }
   const total = number(common?.TOTAL_CNT ?? rows[0]?.ALL_CNT ?? header?.ALL_CNT);
   if (rows.length && total === null) throw new Error('lh-pagination');
   return { rows, total: total ?? 0 };
