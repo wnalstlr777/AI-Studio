@@ -1,5 +1,6 @@
 const applyRoot = 'https://api.odcloud.kr/api/ApplyhomeInfoDetailSvc/v1/';
 const lhUrl = 'https://apis.data.go.kr/B552555/lhLeaseNoticeInfo1/lhLeaseNoticeInfo1';
+const lhDetailUrl = 'https://apis.data.go.kr/B552555/lhLeaseNoticeDtlInfo1/getLeaseNoticeDtlInfo1';
 const molitUrl = 'https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade';
 const seoul = /^(?:서울특별시|서울)(?:\s|$)/;
 const districts = ['11110','11140','11170','11200','11215','11230','11260','11290','11305','11320',
@@ -130,15 +131,16 @@ const numberSupply = row => number(row.SUPLY_HSHLDCO ?? row.SUPLY_HSHLD_CO);
 export function lhPage(body) {
   const sections = Array.isArray(body) ? body : [body];
   const common = sections.find(part => part?.CMN)?.CMN;
-  const headerField = sections.find(part => part?.dsHeader)?.dsHeader;
+  const headerSection = sections.find(part => part?.resHeader || part?.dsHeader);
+  const headerField = headerSection?.resHeader ?? headerSection?.dsHeader;
   const header = Array.isArray(headerField) ? headerField[0] : headerField;
   const rows = sections.find(part => Array.isArray(part?.dsList))?.dsList;
   const code = str(common?.CODE ?? header?.SS_CODE ?? header?.CODE ?? header?.resultCode);
-  if (!['SUCCESS', '0', '00', '000', '0000'].includes(code) || !Array.isArray(rows)) {
+  if (!['Y', 'SUCCESS', '0', '00', '000', '0000'].includes(code) || !Array.isArray(rows)) {
     const response = body?.response;
     const shape = common ? 'common' : header ? 'header' : response ? 'response' : 'unknown';
     const status = code || str(response?.header?.resultCode);
-    const safeStatus = /^(?:\d{1,5}|SUCCESS|ERROR|FAIL)$/.test(status) ? status : 'missing';
+    const safeStatus = /^(?:\d{1,5}|Y|N|SUCCESS|ERROR|FAIL)$/.test(status) ? status : 'missing';
     throw new Error(`lh-response-${shape}-${safeStatus}-${rows ? 'list' : 'no-list'}`);
   }
   const total = number(common?.TOTAL_CNT ?? rows[0]?.ALL_CNT ?? header?.ALL_CNT ?? header?.TOTAL_CNT);
@@ -146,27 +148,46 @@ export function lhPage(body) {
   return { rows, total: total ?? 0 };
 }
 
-export async function collectLh(since) {
+export async function collectLh(since, today) {
   const key = credential('LH_API_KEY');
   const rows = await pages(async page => lhPage(await request(lhUrl, key,
-    { PG_SZ: 50, PAGE: page, CNP_CD_NM: '서울특별시', PAN_NT_ST_DT: since.replaceAll('-', '.') }, 'json')), 50);
-  const notices = rows.flatMap(row => {
+    { PG_SZ: 50, PAGE: page, PAN_ST_DT: since.replaceAll('-', ''), PAN_ED_DT: today.replaceAll('-', '') }, 'json')), 50);
+  const notices = [];
+  let detailsUnavailable = 0;
+  for (const row of rows) {
     const region = str(row.CNP_CD_NM || row.CNP_NM);
-    if (!seoul.test(region)) return [];
+    if (!seoul.test(region)) continue;
     const kind = str(row.UPP_AIS_TP_NM || row.AIS_TP_CD_NM);
     const rental = /임대|전세|행복주택/.test(kind);
-    if (!rental && !/분양/.test(kind)) return [];
-    const start = date(row.ACP_SBD || row.ACP_ST_DT);
-    const end = date(row.ACP_EBD || row.ACP_ED_DT);
+    if (!rental && !/분양/.test(kind)) continue;
     const id = str(row.PAN_ID);
     const name = str(row.PAN_NM);
     if (!id || !name) throw new Error('lh-fields');
-    return [{ id: 'lh:' + id, source: 'lh', name, kind, rental, area: region,
-      start, end, published: date(row.PAN_DT || row.PAN_NT_ST_DT), winner: '', moveIn: null,
+    let schedule = { start: '', end: '' };
+    try {
+      const fields = ['PAN_ID', 'SPL_INF_TP_CD', 'CCR_CNNT_SYS_DS_CD', 'AIS_TP_CD', 'UPP_AIS_TP_CD'];
+      const params = Object.fromEntries(fields.map(field => [field, str(row[field])]));
+      if (Object.values(params).every(Boolean)) schedule = lhSchedule(await request(lhDetailUrl, key, params, 'json'));
+    } catch { /* The independently verified listing remains available. */ }
+    if (!schedule.start) detailsUnavailable++;
+    notices.push({ id: 'lh:' + id, source: 'lh', name, kind, rental, area: region,
+      ...schedule, published: date(row.PAN_DT || row.PAN_NT_ST_DT), winner: '', moveIn: null,
       canceled: /취소/.test(str(row.PAN_SS) + ' ' + name), units: [],
-      url: officialLink(row.DTL_URL || row.PAN_DTL_URL, 'lh.or.kr') }];
-  });
-  return { notices, records: rows.length, seoulRecords: notices.length };
+      url: officialLink(row.DTL_URL || row.PAN_DTL_URL, 'lh.or.kr') });
+  }
+  return { notices, records: rows.length, seoulRecords: notices.length, detailsUnavailable };
+}
+
+export function lhSchedule(body) {
+  const sections = Array.isArray(body) ? body : [body];
+  const responseHeader = sections.find(section => section?.resHeader)?.resHeader;
+  const header = Array.isArray(responseHeader) ? responseHeader[0] : responseHeader;
+  if (header?.SS_CODE !== 'Y') return { start: '', end: '' };
+  const dates = sections.flatMap(section => Array.isArray(section?.dsSplScdl) ? section.dsSplScdl : [])
+    .map(row => ({ start: date(row.SBSC_ACP_ST_DT), end: date(row.SBSC_ACP_CLSG_DT) }))
+    .filter(row => row.start && row.end && row.start <= row.end);
+  if (!dates.length) return { start: '', end: '' };
+  return { start: dates.map(row => row.start).sort()[0], end: dates.map(row => row.end).sort().at(-1) };
 }
 
 const xmlValue = (xml, tag) => new RegExp('<' + tag + '>\\s*([^<]*?)\\s*</' + tag + '>').exec(xml)?.[1];

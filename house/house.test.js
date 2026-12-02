@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { readHouse, dayInKorea, weekOf } from './data.js';
-import { applyNotice, applyPage, lhPage, molitPage } from '../scripts/house-api.mjs';
+import { applyNotice, applyPage, lhPage, lhSchedule, molitPage } from '../scripts/house-api.mjs';
 import { collectHouse, mergeNotices } from '../scripts/collect-house.mjs';
 
 const seed = readHouse(JSON.parse(readFileSync(new URL('./house.json', import.meta.url), 'utf8')));
@@ -50,4 +50,12 @@ test('cross-agency duplicates require matching names and application windows', a
   const lh = { ...notice, id: 'lh:3', source: 'lh', name: '테스트청약' };
   const differentWindow = { ...lh, id: 'lh:4', end: '2026-12-04' };
   assert.deepEqual(uniqueNotices([lh, notice, differentWindow]), [notice, differentWindow]);
+});
+
+test('LH uses the actual resHeader flag and application schedule fields', () => {
+  assert.equal(lhPage([{ dsList: [{ ALL_CNT: '1' }], resHeader: [{ SS_CODE: 'Y' }] }]).total, 1);
+  assert.throws(() => lhPage([{ dsList: [], resHeader: [{ SS_CODE: 'N' }] }]), /header-N/);
+  assert.deepEqual(lhSchedule([{ resHeader: [{ SS_CODE: 'Y' }], dsSplScdl: [
+    { SBSC_ACP_ST_DT: '2026.12.02', SBSC_ACP_CLSG_DT: '2026.12.03' },
+  ] }]), { start: '2026-12-02', end: '2026-12-03' });
 });

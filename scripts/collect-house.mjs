@@ -29,7 +29,7 @@ export async function collectHouse(previous, collectors, now = new Date().toISOS
   const status = await Promise.all(Object.entries(collectors).map(async ([name, collect]) => {
     try { return [name, await collect()]; }
     catch (error) {
-      const message = /^(missing-key|invalid-key-encoding|network-error|http-\d{3}(?:-provider-\d{1,3})?|invalid-response|invalid-pagination|page-limit|lh-response-(?:common|header|response|unknown)-(?:\d{1,5}|SUCCESS|ERROR|FAIL|missing)-(?:list|no-list)|(?:applyhome|lh|molit)-(?:response|pagination|fields))$/.test(error.message)
+      const message = /^(missing-key|invalid-key-encoding|network-error|http-\d{3}(?:-provider-\d{1,3})?|invalid-response|invalid-pagination|page-limit|lh-response-(?:common|header|response|unknown)-(?:\d{1,5}|Y|N|SUCCESS|ERROR|FAIL|missing)-(?:list|no-list)|(?:applyhome|lh|molit)-(?:response|pagination|fields))$/.test(error.message)
         ? error.message : 'collection-error';
       return [name, null, message];
     }
@@ -60,7 +60,7 @@ async function main(outputPath, mode) {
   // Use the last complete calendar month so day one can still verify actual transactions.
   const month = shiftDay(today.slice(0, 7) + '-01', -1).slice(0, 7).replace('-', '');
   const collectors = { applyhome: () => collectApply('applyhome', since),
-    random: () => collectApply('random', since), lh: () => collectLh(since) };
+    random: () => collectApply('random', since), lh: () => collectLh(since, today) };
   if (['verify', 'manual'].includes(mode) || dayInKorea(new Date(prior.sources.molit.attemptedAt ?? 0)) !== today) {
     collectors.molit = () => collectMolit(month);
   }
