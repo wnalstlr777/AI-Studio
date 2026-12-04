@@ -80,9 +80,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - if: github.event_name != 'schedule'
-        run: npm install --no-audit --no-fund --package-lock=false
-      - if: github.event_name != 'schedule'
+      - run: npm install --no-audit --no-fund --package-lock=false
+      - name: Verify dashboard menu discoverability
         run: DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" npm run test:dashboard
       - run: node --test ota/protocol.test.js mind/mind.test.js games/wow-market.test.js house/house.test.js
       - run: node desktop/scripts/validate-asset-manifest.mjs
