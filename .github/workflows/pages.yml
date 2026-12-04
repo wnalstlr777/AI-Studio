@@ -4,6 +4,9 @@ on:
     branches: [main]
     paths:
       - 'index.html'
+      - 'tests/dashboard/**'
+      - 'playwright.dashboard.config.js'
+      - 'package.json'
       - 'app.webmanifest'
       - 'sw.js'
       - 'pwa/**'
@@ -22,6 +25,11 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'index.html'
+      - 'games/**'
+      - 'tests/dashboard/**'
+      - 'playwright.dashboard.config.js'
+      - 'package.json'
       - 'house/**'
       - 'scripts/*house*.mjs'
       - '.github/workflows/pages.yml'
@@ -48,6 +56,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: npm install --no-audit --no-fund --package-lock=false
+      - run: DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" npm run test:dashboard
       - run: node --test house/house.test.js
       - name: Verify live HOUSE API responses
         env:
@@ -70,6 +80,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - if: github.event_name != 'schedule'
+        run: npm install --no-audit --no-fund --package-lock=false
+      - if: github.event_name != 'schedule'
+        run: DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" npm run test:dashboard
       - run: node --test ota/protocol.test.js mind/mind.test.js games/wow-market.test.js house/house.test.js
       - run: node desktop/scripts/validate-asset-manifest.mjs
       - run: node desktop/scripts/validate-asset-manifest.mjs idle-manifest.json

@@ -1,0 +1,50 @@
+import { expect, test } from '@playwright/test';
+
+test('new visitors can find the key feature in GAME and use its disclosure', async ({ page }) => {
+  await page.goto('/');
+  const game = page.locator('#game');
+  const cooldown = page.locator('#wow-cooldowns');
+  await expect(game).not.toHaveAttribute('open', '');
+  await expect(cooldown).not.toHaveAttribute('open', '');
+  await page.getByRole('link', { name: 'GAME', exact: true }).click();
+  await expect(game).toHaveAttribute('open', '');
+  const summary = cooldown.locator(':scope > summary');
+  await expect(summary.getByText('펼치기')).toBeVisible();
+  const box = await summary.boundingBox();
+  const routes = await page.locator('#wow-routes').boundingBox();
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(box.y + box.height).toBeLessThan(routes.y);
+  await summary.focus();
+  await page.keyboard.press('Enter');
+  await expect(summary.getByText('접기')).toBeVisible();
+  await expect(page.locator('#wow-cooldown-status')).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(cooldown).not.toHaveAttribute('open', '');
+});
+
+test('direct links reveal both disclosures and navigation fits the viewport', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: '쿨타임 제작 수익', exact: true }).click();
+  await expect(page).toHaveURL(/#wow-cooldowns$/);
+  await expect(page.locator('#wow-cooldowns')).toHaveAttribute('open', '');
+  await page.reload();
+  for (const selector of ['#game', '#wow-cooldowns']) {
+    await expect(page.locator(selector)).toHaveAttribute('open', '');
+  }
+  const nav = page.getByRole('navigation', { name: '스튜디오 메뉴' });
+  await expect(nav.getByRole('link', { name: '쿨타임 제작 수익' })).toHaveAttribute('aria-current', 'location');
+  for (const link of await nav.getByRole('link').all()) {
+    const fragment = await link.getAttribute('href');
+    const box = await link.boundingBox();
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    await expect(page.locator(fragment)).toHaveCount(1);
+  }
+  for (const [name, selector] of [['HOUSE', '#house'], ['업데이트', '#hina-ota']]) {
+    await nav.getByRole('link', { name, exact: true }).click();
+    await expect(page.locator(selector)).toHaveAttribute('open', '');
+    await expect(page.locator(selector + ' > summary').getByText('접기')).toBeVisible();
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    await page.evaluate(() => window.innerWidth),
+  );
+});
