@@ -53,3 +53,39 @@ test('a conversion is ranked by one craft profit and carries reagent and cooldow
     materials: [{ id: 7082, quantity: 1, name: '바람의 정수' }],
   }]);
 });
+
+test('cooldown calculations use integer copper, live tiers, negative profit and missing data', async () => {
+  const { priceCooldowns } = await import('../scripts/refresh-wow-market.mjs');
+  const market = new Map([
+    [14342, [{price: 400, quantity: 4}]], [14256, [{price: 100, quantity: 1}, {price: 200, quantity: 1}]],
+    [12360, [{price: 101, quantity: 1}]], [12359, [{price: 100, quantity: 1}]],
+    [12363, [{price: 100, quantity: 1}]], [15409, [{price: 100, quantity: 1}]],
+  ]);
+  const rows = priceCooldowns(market, 500);
+  assert.deepEqual(rows.map(row => [row.id, row.cost, row.fee, row.profit, row.daily, row.monthly]), [
+    [14342, 300, 20, 80, 20, 606],
+    [12360, 200, 6, -105, -53, -1608],
+    [15409, null, 5, null, null, null],
+    [251290, null, null, null, null, null],
+  ]);
+  assert.equal(rows[0].materials[0].unitPrice, 100);
+});
+
+test('shared transmute group has one winner and losses are excluded', async () => {
+  const { cooldownWinners } = await import('./market-data.js');
+  const a = { id: 12360, group: 'transmute-310', daily: 10 };
+  const b = { id: 251290, group: 'transmute-310', daily: 11 };
+  assert.deepEqual([...cooldownWinners([a, b, { group: 'salt', daily: -1 }, { group: 'cloth', daily: null }]).values()], [b]);
+});
+
+test('cooldown history keeps 30 observations and deduplicates timestamps', async () => {
+  const { appendCooldownHistory } = await import('../scripts/refresh-wow-market.mjs');
+  const observations = Array.from({ length: 33 }, (_, day) => ({
+    observedAt: new Date(Date.UTC(2026, 9, day + 1)).toISOString(), rows: [],
+  }));
+  const newest = { ...observations.at(-1), houseId: 10 };
+  const history = appendCooldownHistory(observations, newest);
+  assert.equal(history.length, 30);
+  assert.deepEqual(history.at(-1), newest);
+  assert.equal(new Set(history.map(row => row.observedAt)).size, history.length);
+});

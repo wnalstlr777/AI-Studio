@@ -78,6 +78,7 @@ jobs:
         env:
           HINA_OTA_STABLE_KEY: ${{ secrets.HINA_OTA_STABLE_KEY }}
           HINA_OTA_DEVELOPMENT_KEY: ${{ secrets.HINA_OTA_DEVELOPMENT_KEY }}
+          WOW_COOLDOWN_FEE_BPS: ${{ vars.WOW_COOLDOWN_FEE_BPS }}
           WOW_BLIZZARD_CLIENT_ID: ${{ secrets.WOW_BLIZZARD_CLIENT_ID }}
           WOW_BLIZZARD_CLIENT_SECRET: ${{ secrets.WOW_BLIZZARD_CLIENT_SECRET }}
           HOUSE_ONLY_SCHEDULE: ${{ github.event.schedule == '17 3,9,15,21 * * *' && 'true' || 'false' }}
@@ -114,7 +115,7 @@ jobs:
         uses: actions/deploy-pages@v4
         with:
           artifact_name: ${{ env.PAGES_ARTIFACT }}
-      - name: Verify published dashboard and HOUSE feed
+      - name: Verify published dashboard and data feeds
         env:
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
@@ -124,19 +125,27 @@ jobs:
             if curl -fsS --max-time 15 "$site/?pages_run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$RUNNER_TEMP/live-index.html" &&
                cmp -s "$RUNNER_TEMP/pages/index.html" "$RUNNER_TEMP/live-index.html" &&
                curl -fsS --max-time 15 "$site/house/house.json?pages_run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$RUNNER_TEMP/live-house.json" &&
-               cmp -s "$staged" "$RUNNER_TEMP/live-house.json"; then
+               cmp -s "$staged" "$RUNNER_TEMP/live-house.json" &&
+               curl -fsS --max-time 15 "$site/games/wow-daily.json?pages_run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$RUNNER_TEMP/live-wow.json" &&
+               cmp -s "$RUNNER_TEMP/pages/games/wow-daily.json" "$RUNNER_TEMP/live-wow.json"; then
               node --input-type=module - "$staged" <<'JS'
           import { readFileSync } from 'node:fs';
+          import { readMarket } from './games/market-data.js';
           import { readHouse, uniqueNotices } from './house/data.js';
           const feed = readHouse(JSON.parse(readFileSync(process.argv[2], 'utf8')));
           const counts = Object.entries(feed.sources).map(([name, source]) =>
             `${name} ${source.status}, Seoul ${source.seoulRecords ?? 'unverified'}`).join('; ');
           console.log(`::notice title=Published HOUSE::${feed.updatedAt}; ${uniqueNotices(feed.notices).length} notices; ${counts}`);
+          const market = readMarket(JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/live-wow.json', 'utf8')));
+          if (market.cooldown) {
+            const rows = market.cooldown.rows.map(row => `${row.id} ${row.profit === null ? 'unavailable' : 'net ' + row.profit + ' copper'}`);
+            console.log(`::notice title=Published cooldown market::KR Horde ${market.houseId}; ${market.observedAt}; ${market.cooldown.history.length} historical snapshots; ${rows.join('; ')}`);
+          }
           JS
               exit 0
             fi
             sleep 5
           done
-          echo '::error::Published Pages did not return the staged HOUSE content'
+          echo '::error::Published Pages did not return the staged dashboard and data feeds'
           exit 1
 

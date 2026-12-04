@@ -53,3 +53,5 @@ Pages 설치본을 로컬에서 확인하려면 커밋한 소스로 `bash script
 - 재판매 후보는 여러 매물이 등록된 거래 재료 중 최저가 물량이 적고 수수료 5%를 뺀 개당 예상 차익이 매입가의 15% 이상인 항목입니다. 기준가는 등록가의 수량 가중 중앙값이며 체결가는 포함되지 않습니다. 수집 실패 시 새 시세를 만들지 않습니다.
 
 [Forever API 경로 참고](https://us.forums.blizzard.com/en/blizzard/t/wow-forever-api-what-works-so-far-plus-a-ts-client/60334) · [시세·제작 자료](https://thott.bot/)
+
+GAME의 **쿨타임 제작 수익**은 같은 한국 호드 경매장 스냅샷에서 완제품 최저 등록가와 재료 매입비를 비교합니다. 달빛 옷감 95시간, 아케이나이트·군단석 주괴 47시간(공유), 정제 소금 71시간을 사용합니다. 실제 체결가는 제공되지 않습니다. 수수료를 변경하려면 `github-pages` 환경 변수 `WOW_COOLDOWN_FEE_BPS`에 베이시스 포인트를 지정합니다(기본 500 = 5%). 최근 30일의 관측값을 최대 30개 보관하며 같은 경매장의 최근 7일 기록을 상세에 표시합니다. [포에버 쿨타임 데이터](https://github.com/ThreeLightsInTheDark/ProfessionsForever/blob/19e7361d61b36874912ab5053d1bf4f4f41a893f/Data/Cooldowns.lua)
