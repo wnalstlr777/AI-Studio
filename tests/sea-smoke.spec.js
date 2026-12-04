@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
 
-async function openSea(page){
+async function openSea(page,project){
+ if(project==='desktop')await page.setViewportSize({width:640,height:480});
  const response=await page.goto('./',{waitUntil:'domcontentloaded'});
  expect(response?.ok(),`Sea must respond successfully (URL: ${page.url()}, HTTP: ${response?.status()??'no response'})`).toBeTruthy();
  const canvas=page.locator('canvas').first();
@@ -10,15 +11,14 @@ async function openSea(page){
  // The separate performance tests observe the real defaults before any override.
  await page.evaluate(()=>window.oceanCruise.renderer.setPixelRatio(.25));
  await expect(page.locator('#sea-loading')).toBeHidden({timeout:30000});
- return canvas;
 }
 
-test('Sea loads without fatal page errors and exposes the aquaculture UI',async({page})=>{
+test('Sea loads without fatal page errors and exposes the aquaculture UI',async({page},testInfo)=>{
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
- const canvas=await openSea(page);
+ await openSea(page,testInfo.project.name);
  await expect(page.locator('#whale-summon')).toHaveCount(1);
- await canvas.click();
+ await page.keyboard.press('Space');
  const book=page.locator('#aquaculture-toggle');
  await expect(book).toBeVisible();
  await book.click();
@@ -50,10 +50,10 @@ async function aquacultureWorld(page){
  });
 }
 
-test('overview hides aquaculture and character view restores both pens and fry',async({page})=>{
+test('overview hides aquaculture and character view restores both pens and fry',async({page},testInfo)=>{
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
- await openSea(page);
+ await openSea(page,testInfo.project.name);
  const worldLabels=page.locator('.aqua-world-label:visible,.aqua-school-label:visible,.aqua-interact:visible,.aqua-showcase:visible');
  const pens=['fish-pen-A','fish-pen-B'];
 

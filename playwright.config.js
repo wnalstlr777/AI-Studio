@@ -7,7 +7,7 @@ export default defineConfig({
  retries:0,
  workers:1,
  reporter:[['list'],['html',{open:'never'}],...(process.env.GITHUB_ACTIONS?[['github']]:[])],
- use:{baseURL:process.env.SEA_URL||'https://wnalstlr777.github.io/Sea/',trace:'retain-on-failure',screenshot:'only-on-failure'},
+ use:{baseURL:process.env.SEA_URL||'https://wnalstlr777.github.io/Sea/',trace:'retain-on-failure',screenshot:'only-on-failure',launchOptions:{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}},
  projects:[
   {name:'desktop',use:{...devices['Desktop Chrome'],viewport:{width:1440,height:900}}},
   {name:'mobile',use:{...devices['Pixel 7']}}
