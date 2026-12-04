@@ -24,7 +24,8 @@ test('new visitors can find the key feature in GAME and use its disclosure', asy
 
 test('direct links reveal both disclosures and navigation fits the viewport', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('link', { name: '쿨타임 제작 수익', exact: true }).click();
+  await page.getByRole('navigation', { name: '스튜디오 메뉴' })
+    .getByRole('link', { name: '쿨타임 제작 수익', exact: true }).click();
   await expect(page).toHaveURL(/#wow-cooldowns$/);
   await expect(page.locator('#wow-cooldowns')).toHaveAttribute('open', '');
   await page.reload();
@@ -44,6 +45,22 @@ test('direct links reveal both disclosures and navigation fits the viewport', as
     await expect(page.locator(selector)).toHaveAttribute('open', '');
     await expect(page.locator(selector + ' > summary').getByText('접기')).toBeVisible();
   }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    await page.evaluate(() => window.innerWidth),
+  );
+});
+
+test('dashboard cards open their destination and respect reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const card = page.getByRole('link', { name: '서울 청약 이번 주 접수 일정' });
+  await expect(card).toBeVisible();
+  await expect(card).toHaveCSS('transition-duration', '0s');
+  await card.click();
+  await expect(page.locator('#house')).toHaveAttribute('open', '');
+  await page.locator('.hero-card--game').click();
+  await expect(page.locator('#game')).toHaveAttribute('open', '');
+  await expect(page.locator('#wow-cooldowns')).toHaveAttribute('open', '');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     await page.evaluate(() => window.innerWidth),
   );

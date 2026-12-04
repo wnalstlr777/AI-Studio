@@ -18,13 +18,13 @@
   --warning-ink: #713b08;
   --warning-soft: #fff1d4;
   --warning-border: #a8611a;
-  --line: #d9dfd4;
+  --line: #d5ddd1;
   --green: #315a3b;
   --green-soft: #e6eee0;
   --market-price: #795322;
   --market-loss: #9a392d;
   --market-gain: #315a3b;
-  --radius: 14px;
+  --radius: 18px;
   font-family: "Pretendard", "Noto Sans KR", system-ui, sans-serif;
   color: var(--ink);
   background: var(--paper);
@@ -36,6 +36,9 @@ button, summary { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--green); outline-offset: 4px; }
 [hidden] { display: none !important; }
 .site-header { border-bottom: 1px solid var(--line); background: var(--surface); }
+@supports (backdrop-filter: blur(10px)) {
+  .site-header { background: rgb(255 254 250 / 91%); backdrop-filter: blur(10px); }
+}
 .header-inner {
   max-width: 1420px; margin: auto; padding: 14px 28px;
   min-height: 68px; display: flex; flex-wrap: wrap; align-items: center;
@@ -60,9 +63,69 @@ button, summary { cursor: pointer; }
 .studio-nav a[aria-current] { background: var(--green); color: #fff; }
 .shell { min-width: 0; display: grid; gap: 12px; }
 .shell [id] { scroll-margin-top: 16px; }
-.hero { margin-bottom: 6px; }
-.hero h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.25rem); font-weight: 780; letter-spacing: -.045em; }
-.hero p { margin: 6px 0 0; }
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.hero-intro {
+  grid-row: span 2;
+  display: flex; flex-direction: column; justify-content: center;
+  align-items: flex-start;
+  min-height: 188px;
+  padding: clamp(16px, 3vw, 34px);
+  border-radius: var(--radius);
+  color: #fffefa;
+  background: radial-gradient(ellipse at 100% 0%, #395c42, transparent 66%), #203c2a;
+}
+.hero h1 {
+  margin: 0;
+  font-size: clamp(1.65rem, 3.8vw, 3.25rem);
+  font-weight: 800; letter-spacing: -.05em; line-height: 1.12;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.hero-intro p { margin: 8px 0 0; color: #e3eddf; font-size: .9rem; }
+.hero-card {
+  --tile-ink: #2f5139;
+  --tile-bg: #ebf2e5;
+  --tile-border: #c8d8c3;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center; gap: 12px;
+  min-height: 76px; padding: 12px clamp(12px, 2vw, 20px);
+  border: 1px solid var(--tile-border); border-radius: var(--radius);
+  background: var(--tile-bg); color: var(--tile-ink); text-decoration: none;
+}
+.hero-card--game { --tile-ink: #643b12; --tile-bg: #fff0d6; --tile-border: #e5bb78; }
+.hero-card strong { display: block; font-weight: 780; font-size: 1rem; }
+.hero-card small { display: block; padding-top: 3px; font-size: .82rem; color: var(--tile-ink); }
+.hero-card-arrow {
+  align-self: center; display: grid; place-items: center;
+  width: 32px; height: 32px; border: 1px solid var(--tile-border);
+  border-radius: 50%; background: #fffefa;
+}
+.hero-card-arrow::after {
+  content: ""; width: 7px; height: 7px; margin-inline-end: 3px;
+  border-top: 2px solid currentColor; border-right: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+.hero-card:hover { border-color: var(--tile-ink); }
+.hero-card:focus-visible { outline-color: var(--tile-ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .hero-card, .hero-card-arrow, .disclosure-state {
+    transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+  }
+  .hero-card:hover .hero-card-arrow { transform: translateX(2px); }
+}
+@media (max-width: 660px) {
+  .hero { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .hero-intro { grid-column: 1 / -1; grid-row: auto; min-height: 112px; }
+  .hero-card { min-height: 78px; gap: 4px; }
+  .hero-card-arrow { width: 23px; height: 23px; }
+  .hero-card strong { font-size: .9rem; }
+  .hero-card small { font-size: .76rem; }
+}
 .muted { color: var(--muted); font-size: .9rem; line-height: 1.65; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -342,7 +405,20 @@ details[open] > summary > .disclosure-state .when-closed { display: none; }
     </ul>
   </nav>
   <main class="shell" id="dashboard">
-    <div class="hero"><h1>AI-Studio 대시보드</h1><p class="muted">히나 학습 기록 · 서울 청약 · 게임 시세</p></div>
+    <div class="hero">
+      <div class="hero-intro">
+        <h1>AI-Studio 대시보드</h1>
+        <p>히나 학습 기록 · 서울 청약 · 게임 시세</p>
+      </div>
+      <a class="hero-card" href="#house">
+        <span><strong>서울 청약</strong><small>이번 주 접수 일정</small></span>
+        <span class="hero-card-arrow" aria-hidden="true"></span>
+      </a>
+      <a class="hero-card hero-card--game" href="#wow-cooldowns">
+        <span><strong>쿨타임 제작 수익</strong><small>제작비와 하루 예상 수익</small></span>
+        <span class="hero-card-arrow" aria-hidden="true"></span>
+      </a>
+    </div>
 <section class="panel mind" id="hina-mind" aria-labelledby="mind-title">
   <div class="mind-heading">
     <h2 id="mind-title">HINA MIND</h2>
@@ -464,7 +540,9 @@ function selectStudioSection(hash = location.hash) {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
 }
-for (const link of studioLinks) link.addEventListener('click', () => selectStudioSection(link.hash));
+for (const link of document.querySelectorAll('.studio-nav a, .hero-card')) {
+  link.addEventListener('click', () => selectStudioSection(link.hash));
+}
 window.addEventListener('hashchange', () => selectStudioSection());
 selectStudioSection();
 (()=>{
