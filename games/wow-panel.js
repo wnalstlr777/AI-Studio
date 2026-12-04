@@ -116,7 +116,7 @@ function showCooldowns(market, previous) {
       if (past) history.append(node('li',
         `${date.format(new Date(point.observedAt))} · 판매가 ${gold(past.sale)} · 순이익 ${gold(past.profit)}`));
     }
-    const trend = node('details');
+    const trend = node('details', '', 'menu-disclosure');
     trend.append(node('summary', '최근 7일 등록가·예상 순이익'),
       history.children.length ? history : node('p', '기록이 아직 없어요.', 'muted'));
     detail.append(trend);

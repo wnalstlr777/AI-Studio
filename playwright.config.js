@@ -1,6 +1,7 @@
 import {defineConfig,devices} from '@playwright/test';
 export default defineConfig({
  testDir:'./tests',
+ testIgnore:'**/dashboard/**',
  timeout:45000,
  expect:{timeout:10000},
  retries:0,

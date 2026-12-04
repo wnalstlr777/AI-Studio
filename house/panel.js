@@ -21,7 +21,7 @@ function element(tag, text, className) {
 }
 
 function card(notice, today) {
-  const details = element('details', '', 'house-card');
+  const details = element('details', '', 'house-card menu-disclosure');
   const summary = element('summary');
   const date = notice.start ? `${notice.start} ~ ${notice.end}` : '접수 일정 미확인';
   const days = notice.end ? (Date.parse(notice.end) - Date.parse(today)) / 864e5 : null;
