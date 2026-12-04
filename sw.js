@@ -2,7 +2,7 @@ import { CHANNELS, MAX_MANIFEST, PROTOCOL, sha256, validateRelease, verifyEnvelo
 import { releaseMarker } from './ota/location.js';
 import { trustedKeys } from './ota/trust.js';
 import { readHouse } from './house/data.js';
-import { readMarket } from './games/market-data.js';
+import { marketFeedLimit, readMarket } from './games/market-data.js';
 import { readPublicSummary } from './mind/public-summary.js';
 
 const root = new URL(self.registration.scope);
@@ -13,7 +13,7 @@ const storeName = 'hina-ota-v1:' + root.pathname;
 const metaKey = url('ota/_local/state');
 const feeds = new Map([
   [url('mind/survival-summary.json'), { validate: readPublicSummary, limit: 4096 }],
-  [url('games/wow-daily.json'), { validate: readMarket, limit: 16384 }],
+  [url('games/wow-daily.json'), { validate: readMarket, limit: marketFeedLimit }],
   [url('house/house.json'), { validate: readHouse, limit: 4 * 1024 * 1024 }],
 ]);
 const blobKey = hash => url('ota/blobs/' + hash);

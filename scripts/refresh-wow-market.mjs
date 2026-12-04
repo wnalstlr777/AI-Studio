@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { readMarket, farmItems } from '../games/market-data.js';
+import { cooldownRecipes, cooldownModel, defaultCooldownFeeBps } from '../games/wow-cooldowns.js';
 import { conversionModel, conversions } from '../games/wow-conversions.js';
 
 const hours = 60 * 60 * 1000;
@@ -124,6 +125,35 @@ function rankCraft(byItem, recipes) {
   }).sort((a, b) => b.profit - a.profit).slice(0, 3);
 }
 
+export function priceCooldowns(market, feeBps, recipes = cooldownRecipes) {
+  return recipes.map(recipe => {
+    const listings = market.get(recipe.id) ?? [];
+    const sale = listings[0]?.price ?? null;
+    const listed = listings.reduce((sum, row) => sum + row.quantity, 0);
+    const materials = recipe.materials.map(([id, quantity, name]) => {
+      const available = market.get(id);
+      const total = buyCost(available, quantity);
+      return { id, name, quantity, unitPrice: available?.[0]?.price ?? null, total };
+    });
+    const cost = materials.some(row => row.total === null) ? null : materials.reduce((sum, row) => sum + row.total, 0);
+    const gross = sale === null ? null : sale * recipe.quantity;
+    const fee = gross === null ? null : Number((BigInt(gross) * BigInt(feeBps) + 9999n) / 10000n);
+    const profit = cost === null || fee === null ? null : gross - fee - cost;
+    const daily = profit === null ? null : Math.trunc(profit * 24 / recipe.hours);
+    const monthly = profit === null ? null : Math.trunc(profit * 720 / recipe.hours);
+    return { ...recipe, sale, listed, materials, cost, fee, profit, daily, monthly };
+  }).sort((a, b) => (b.daily ?? -Infinity) - (a.daily ?? -Infinity) || a.id - b.id);
+}
+
+export function appendCooldownHistory(history, snapshot) {
+  const cutoff = Date.parse(snapshot.observedAt) - 30 * 24 * hours;
+  const entries = new Map((history ?? []).filter(row =>
+    Date.parse(row.observedAt) > cutoff && Date.parse(row.observedAt) <= Date.parse(snapshot.observedAt))
+    .map(row => [row.observedAt, row]));
+  entries.set(snapshot.observedAt, snapshot);
+  return [...entries.values()].sort((a, b) => a.observedAt.localeCompare(b.observedAt)).slice(-30);
+}
+
 export function dailyMethods(rows, recipes) {
   const market = indexListings(rows);
   return { farm: rankFarm(market), craft: rankCraft(market, recipes), flips: rankFlips(market) };
@@ -177,9 +207,13 @@ async function refresh(destination, previousFile) {
   }
   if (!id || !secret) throw new Error('Both Blizzard API credentials are required');
   // Keep a recent published snapshot on unrelated site builds to avoid rereading the market.
-  if (previousFile) {
-    const previous = readMarket(JSON.parse(await readFile(previousFile, 'utf8')));
-    if (previous.status === 'ready' && previous.farm && previous.craft && previous.craftModel === conversionModel && previous.comparedHouses &&
+  const feeBps = Number(process.env.WOW_COOLDOWN_FEE_BPS || defaultCooldownFeeBps);
+  if (!Number.isInteger(feeBps) || feeBps < 0 || feeBps > 10000) throw new Error('Invalid cooldown auction fee');
+  const previous = previousFile ? readMarket(JSON.parse(await readFile(previousFile, 'utf8'))) : undefined;
+  if (previous) {
+    if (process.env.GITHUB_EVENT_NAME !== 'schedule' && previous.status === 'ready' &&
+        previous.farm && previous.craft && previous.craftModel === conversionModel && previous.comparedHouses &&
+        previous.cooldown?.model === cooldownModel && previous.cooldown.feeBps === feeBps && !previous.cooldown.delayed &&
         Date.now() - Date.parse(previous.observedAt) < 20 * hours) {
       await writeFile(destination, JSON.stringify(previous) + '\n');
       return;
@@ -209,7 +243,30 @@ async function refresh(destination, previousFile) {
       return { listings: auctionRows(listings), commodities: auctionRows(commodities), observedAt: stamp.toISOString() };
     });
   const recipes = await getRecipes(request);
-  const { farm, craft, flips } = dailyMethods(auctions, recipes);
+  const market = indexListings(auctions);
+  const farm = rankFarm(market);
+  const craft = rankCraft(market, recipes);
+  const flips = rankFlips(market);
+  const cooldownRows = priceCooldowns(market, feeBps);
+  await Promise.all(cooldownRows.map(async row => {
+    const prior = previous?.cooldown?.rows.find(item => item.id === row.id)?.mediaIcon;
+    if (prior) {
+      row.mediaIcon = prior;
+      return;
+    }
+    try {
+      const media = await (await request('/data/wow/media/item/' + row.id, 'static')).json();
+      const icon = media.assets?.find(asset => asset.key === 'icon')?.value;
+      const name = typeof icon === 'string' && /\/([a-z0-9_]+)\.jpg$/i.exec(icon)?.[1];
+      if (name) row.mediaIcon = name.toLowerCase();
+    } catch {
+      // Item media can lag the Forever auction API. The row still has its profession icon.
+    }
+  }));
+  const history = appendCooldownHistory(previous?.cooldown?.history, { observedAt, houseId, feeBps,
+    rows: cooldownRows.map(({ id, group, sale, listed, materials, cost, profit, daily }) =>
+      ({ id, group, sale, listed, materials: materials.map(({ id, unitPrice, total }) => ({ id, unitPrice, total })), cost, profit, daily })),
+  });
   const picks = await Promise.all(flips.map(async item => {
     let name = '아이템 #' + item.id;
     try {
@@ -221,10 +278,13 @@ async function refresh(destination, previousFile) {
     return { ...item, name };
   }));
   const result = readMarket({ schemaVersion: 1, game: 'wow-forever', region: 'kr', faction: 'horde',
-    status: 'ready', feeBps: 500, houseId, listingCount, comparedHouses, observedAt, picks, farm, craft, craftModel: conversionModel, recipesChecked: recipes.length });
+    status: 'ready', feeBps: 500, houseId, listingCount, comparedHouses, observedAt, picks, farm, craft, craftModel: conversionModel, recipesChecked: recipes.length,
+    cooldown: { model: cooldownModel, feeBps, rows: cooldownRows, history } });
   await writeFile(destination, JSON.stringify(result) + '\n');
   const report = `KR Horde #${houseId}: ${listingCount} active listings, ${comparedHouses} houses compared; ${farm.length} farming, ${craft.length} crafting, ${picks.length} resale candidates; observed ${observedAt}`;
   console.log(process.env.GITHUB_ACTIONS ? '::notice::' + report : report);
+  const counts = cooldownRows.map(row => `${row.id} ${row.profit === null ? 'price unavailable' : 'priced'}`).join(', ');
+  console.log(process.env.GITHUB_ACTIONS ? '::notice title=Cooldown collection::' + counts : counts);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

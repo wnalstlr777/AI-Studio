@@ -11,3 +11,46 @@
 .wow-routes small { margin-top: 3px; line-height: 1.5; overflow-wrap: anywhere; }
 .game-sources { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 13px; }
 @media (max-width: 700px) { .wow-routes { grid-template-columns: 1fr; } }
+
+.wow-cooldowns {
+  margin: 18px 0;
+  border-top: 1px solid var(--line, #2b4253);
+  padding-top: 12px;
+}
+.wow-cooldowns > summary { font-weight: 750; }
+.wow-cooldown-header, .wow-cooldown-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+}
+.wow-cooldown-header { font-size: .85rem; font-weight: 700; text-align: right; }
+.wow-cooldown-header > :first-child { text-align: left; }
+.wow-cooldown-item {
+  border: 1px solid var(--line, #2b4253);
+  border-radius: 8px;
+  margin: 6px 0;
+}
+.wow-cooldown-row { list-style: none; font-size: .85rem; }
+.wow-cooldown-row::-webkit-details-marker { display: none; }
+.wow-cooldown-name { display: flex; align-items: center; gap: 8px; font-weight: 750; }
+.wow-cooldown-name::before { content: "›"; }
+.wow-cooldown-item[open] .wow-cooldown-name::before { transform: rotate(90deg); }
+.wow-cooldown-name img { flex: none; border-radius: 5px; }
+.wow-cooldown-name small { display: block; font-size: .75rem; }
+.wow-cooldown-value { text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.wow-cooldown-mobile-label { display: none; }
+.wow-cooldown-detail { border-top: 1px solid var(--line, #2b4253); padding: 0 12px 12px; font-size: .86rem; }
+.wow-cooldown-ingredients, .wow-cooldown-history { padding-inline-start: 20px; line-height: 1.65; }
+.wow-price { color: var(--market-price, #795322); }
+.wow-cost { color: var(--muted, #526154); }
+.wow-gain { color: var(--market-gain, #315a3b); }
+.wow-loss { color: var(--market-loss, #9a392d); }
+@media (max-width: 700px) {
+  .wow-cooldown-header { display: none; }
+  .wow-cooldown-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wow-cooldown-name { grid-column: 1 / -1; }
+  .wow-cooldown-value { text-align: left; }
+  .wow-cooldown-mobile-label { display: block; font-size: .75rem; }
+}
