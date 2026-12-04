@@ -28,16 +28,21 @@ test('Sea network activity diagnostic',async({page},testInfo)=>{
   expect(requests.length,'No network requests recorded').toBeGreaterThan(0);
 });
 
-test('Sea performance preset regression',async({page})=>{
+test('Sea performance preset regression',async({page},testInfo)=>{
   const response=await page.goto('./',{waitUntil:'domcontentloaded'});
   expect(response?.ok()).toBeTruthy();
-  await page.waitForFunction(()=>Boolean(window.oceanCruise?.renderer&&window.oceanCruise?.params),{timeout:20000});
+  await page.waitForFunction(()=>Boolean(window.oceanCruise?.renderer&&window.oceanCruise?.params),undefined,{timeout:20000});
   const result=await page.evaluate(()=>{
     const {renderer,params}=window.oceanCruise;
-    return {pixelRatio:renderer.getPixelRatio(),reflectionResolution:params.reflectionResolution,quality:document.querySelector('#graphics-quality')?.value};
+    return {devicePixelRatio:window.devicePixelRatio,pixelRatio:renderer.getPixelRatio(),reflectionResolution:params.reflectionResolution,quality:document.querySelector('#graphics-quality')?.value};
   });
   console.log('SEA PERFORMANCE PRESET',JSON.stringify(result));
-  expect(result.quality).toBe('medium');
-  expect(result.reflectionResolution).toBeLessThanOrEqual(256);
-  expect(result.pixelRatio).toBeLessThanOrEqual(1.25);
+  const presets={
+    desktop:{quality:'medium',reflectionResolution:256,pixelRatioCap:1.25},
+    mobile:{quality:'low',reflectionResolution:128,pixelRatioCap:1},
+  };
+  const expected=presets[testInfo.project.name];
+  expect(result.quality).toBe(expected.quality);
+  expect(result.reflectionResolution).toBe(expected.reflectionResolution);
+  expect(result.pixelRatio).toBeCloseTo(Math.min(result.devicePixelRatio,expected.pixelRatioCap));
 });
