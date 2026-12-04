@@ -6,7 +6,7 @@ export default defineConfig({
  expect:{timeout:10000},
  retries:0,
  workers:1,
- reporter:[['list'],['html',{open:'never'}]],
+ reporter:[['list'],['html',{open:'never'}],...(process.env.GITHUB_ACTIONS?[['github']]:[])],
  use:{baseURL:process.env.SEA_URL||'https://wnalstlr777.github.io/Sea/',trace:'retain-on-failure',screenshot:'only-on-failure'},
  projects:[
   {name:'desktop',use:{...devices['Desktop Chrome'],viewport:{width:1440,height:900}}},

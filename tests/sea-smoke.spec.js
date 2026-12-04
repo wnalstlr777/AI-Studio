@@ -1,6 +1,8 @@
 import {test,expect} from '@playwright/test';
 
-async function openSea(page){
+async function openSea(page,testInfo){
+ // Keep the desktop layout and preset while limiting software WebGL work in CI.
+ if(testInfo.project.name==='desktop')await page.setViewportSize({width:640,height:480});
  const response=await page.goto('./',{waitUntil:'domcontentloaded'});
  expect(response?.ok(),`Sea must respond successfully (URL: ${page.url()}, HTTP: ${response?.status()??'no response'})`).toBeTruthy();
  await expect(page.locator('canvas').first()).toBeVisible({timeout:30000});
@@ -10,7 +12,7 @@ async function openSea(page){
 test('Sea loads without fatal page errors and exposes the aquaculture UI',async({page},testInfo)=>{
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
- await openSea(page);
+ await openSea(page,testInfo);
  await expect(page.locator('#whale-summon')).toHaveCount(1);
  await setOverview(page,true);
  await setOverview(page,false);
@@ -49,7 +51,7 @@ async function aquacultureWorld(page){
 test('overview hides aquaculture and character view restores both pens and fry',async({page},testInfo)=>{
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
- await openSea(page);
+ await openSea(page,testInfo);
  const worldLabels=page.locator('.aqua-world-label:visible,.aqua-school-label:visible,.aqua-interact:visible,.aqua-showcase:visible');
  const pens=['fish-pen-A','fish-pen-B'];
 
