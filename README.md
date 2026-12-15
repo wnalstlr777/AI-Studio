@@ -73,3 +73,7 @@ node --test games/wow-market.test.js games/profit.test.js
 ```
 
 한 번에 한 종류가 나온 완전한 표본만 변환한다. 확률은 출현 비율을 만분율로 반올림하고 수량은 실제 관측 평균을 쓴다. 표본은 기본 미검증이다. 출처·빌드·그룹·분포·수량과 재료 ID를 검토한 뒤 해당 그룹만 drops.json에 병합한다. 검증이 끝난 그룹만 `verified`를 true로 설정한다. 게임 내 매매는 자동화하지 않는다.
+
+## HINA AI BRAIN
+
+[개인 서버 설치 및 운영](brain/README.md) · 청약과 GAME의 개인화 의견, 비용 관리 및 기억 저장에는 별도 서버가 필요합니다.

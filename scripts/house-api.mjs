@@ -203,17 +203,26 @@ export async function collectMolit(month) {
   const key = credential('MOLIT_RTMS_API_KEY');
   let records = 0;
   let validTrades = 0;
+  const districtPrices = {};
+  const names = '종로 중 용산 성동 광진 동대문 중랑 성북 강북 도봉 노원 은평 서대문 마포 양천 강서 구로 금천 영등포 동작 관악 서초 강남 송파 강동'.split(' ');
   for (const district of districts) {
     const rows = await pages(async page => molitPage(await request(molitUrl, key,
       { LAWD_CD: district, DEAL_YMD: month, pageNo: page, numOfRows: 1000 }, 'xml')), 1000);
     records += rows.length;
-    validTrades += rows.filter(row => {
+    const valid = rows.filter(row => {
       const canceled = str(xmlValue(row, 'cdealDay'));
       return (!canceled || canceled === '-') && xmlValue(row, 'aptNm') &&
         number(xmlValue(row, 'excluUseAr')) > 0 && number(xmlValue(row, 'dealAmount')) > 0 &&
         number(xmlValue(row, 'dealYear')) > 0 && number(xmlValue(row, 'dealMonth')) > 0 &&
         number(xmlValue(row, 'dealDay')) > 0;
-    }).length;
+    });
+    validTrades += valid.length;
+    const prices = valid.map(row=>number(xmlValue(row,'dealAmount'))*10000/number(xmlValue(row,'excluUseAr'))).sort((a,b)=>a-b);
+    if (prices.length >= 5) {
+      const mid = Math.floor(prices.length/2);
+      districtPrices[names[districts.indexOf(district)]+'구'] = {count:prices.length,
+        medianWonPerM2:Math.round((prices[mid]+prices[prices.length-1-mid])/2)};
+    }
   }
-  return { records, seoulRecords: validTrades, month };
+  return { records, seoulRecords: validTrades, month, districtPrices };
 }

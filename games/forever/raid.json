@@ -1,0 +1,18 @@
+[
+{"id": 15407, "quantity": 2, "name": "Cured Rugged Hide", "inputs": [[8171, 1], [15409, 1]]},
+{"id": 6051, "quantity": 1, "name": "Holy Protection Potion", "inputs": [[2453, 1], [2452, 1], [3371, 1]]},
+{"id": 6048, "quantity": 1, "name": "Shadow Protection Potion", "inputs": [[3369, 1], [3356, 1], [3372, 1]]},
+{"id": 6050, "quantity": 1, "name": "Frost Protection Potion", "inputs": [[3819, 1], [3821, 1], [3372, 1]]},
+{"id": 6049, "quantity": 1, "name": "Fire Protection Potion", "inputs": [[4402, 1], [6371, 1], [3372, 1]]},
+{"id": 6052, "quantity": 1, "name": "Nature Protection Potion", "inputs": [[3357, 1], [3820, 1], [3372, 1]]},
+{"id": 13452, "quantity": 1, "name": "Elixir of the Mongoose", "inputs": [[13465, 2], [13466, 2], [8925, 1]]},
+{"id": 13457, "quantity": 1, "name": "Greater Fire Protection Potion", "inputs": [[7068, 1], [13463, 1], [8925, 1]]},
+{"id": 13456, "quantity": 1, "name": "Greater Frost Protection Potion", "inputs": [[7070, 1], [13463, 1], [8925, 1]]},
+{"id": 13458, "quantity": 1, "name": "Greater Nature Protection Potion", "inputs": [[7067, 1], [13463, 1], [8925, 1]]},
+{"id": 13461, "quantity": 1, "name": "Greater Arcane Protection Potion", "inputs": [[11176, 1], [13463, 1], [8925, 1]]},
+{"id": 13459, "quantity": 1, "name": "Greater Shadow Protection Potion", "inputs": [[3824, 1], [13463, 1], [8925, 1]]},
+{"id": 13460, "quantity": 1, "name": "Greater Holy Protection Potion", "inputs": [[7069, 1], [13463, 1], [8925, 1]]},
+{"id": 13510, "quantity": 1, "name": "Flask of the Titans", "inputs": [[8846, 30], [13423, 10], [13468, 1], [8925, 1]]},
+{"id": 13511, "quantity": 1, "name": "Flask of Distilled Wisdom", "inputs": [[13463, 30], [13467, 10], [13468, 1], [8925, 1]]},
+{"id": 13512, "quantity": 1, "name": "Flask of Supreme Power", "inputs": [[13463, 30], [13465, 10], [13468, 1], [8925, 1]]}
+]

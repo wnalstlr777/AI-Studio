@@ -12,3 +12,7 @@ desktop/qa-results/
 
 # Local CORE aggregates
 /.local/
+
+# Private HINA AI BRAIN memory
+*.sqlite
+*.sqlite-*

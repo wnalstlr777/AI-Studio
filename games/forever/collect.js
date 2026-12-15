@@ -1,3 +1,4 @@
+import raid from './raid.json' with {type:'json'};
 import catalog from './catalog.json' with {type:'json'};
 import drops from './drops.json' with {type:'json'};
 import { cooldownRecipes } from '../wow-cooldowns.js';
@@ -116,6 +117,13 @@ export async function collect(market, previous, observedAt, lookup) {
     needed.add(r.id);
     for (const [id,,name] of r.materials) { needed.add(id); names[id] = name; }
   }
+  for (const recipe of raid) {
+    needed.add(recipe.id);
+    for (const [id] of recipe.inputs) needed.add(id);
+  }
+  // All IDs are public listing summaries. Personal watchlists stay on the private server.
+  const quotes = {};
+  for (const [id,rows] of market) quotes[id] = [rows[0].price,rows.reduce((n,r)=>n+r.quantity,0)];
   const books = {};
   for (const id of needed) if (market.has(id)) books[id] = bookFor(market.get(id));
   const prices = {};
@@ -123,5 +131,5 @@ export async function collect(market, previous, observedAt, lookup) {
   const history = (previous?.history ?? []).filter(p=>p.at < observedAt).slice(-29);
   history.push({at:observedAt,prices});
   return {build:catalog.build, cache, pending:ids.size-Object.keys(cache).length, materials,
-    names, books, history, candidates, intermediates, groups:drops.groups};
+    names, books, quotes, history, candidates, intermediates, groups:drops.groups};
 }
