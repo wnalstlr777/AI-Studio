@@ -9,7 +9,7 @@ fi
 
 previous=$(mktemp)
 trap 'rm -f -- "$previous"' EXIT
-if response=$(curl --silent --show-error --max-time 15 --max-filesize 131072 \
+if response=$(curl --silent --show-error --max-time 15 --max-filesize 4194304 \
     --output "$previous" --write-out '%{http_code}' \
     https://wnalstlr777.github.io/AI-Studio/games/wow-daily.json) && [[ "$response" == 200 ]]; then
   if [[ "${HOUSE_ONLY_SCHEDULE:-false}" != true ]] &&

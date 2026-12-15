@@ -483,6 +483,45 @@ details[open] > summary > .disclosure-state .when-closed { display: none; }
     <p id="wow-cooldown-status" class="muted" role="status">쿨타임 제작 시세를 확인하고 있어요.</p>
     <div id="wow-cooldown-results"></div>
   </details>
+  <details id="wow-profit" class="wow-cooldowns">
+    <summary><span>전문기술 수익 분석<span class="summary-note">마력 추출 · 제작 · 마법부여 재료 시세</span></span><span class="disclosure-state" aria-hidden="true"><span class="when-closed">펼치기</span><span class="when-open">접기</span></span></summary>
+    <div id="profit-summary" role="status"></div>
+    <div id="profit-controls">
+      <div class="profit-fields">
+        <label>분석 유형<select name="kind"><option value="">전체 수익</option><option>쿨타임 제작</option><option>마력 추출</option><option>제작 후 추출</option><option>소모품 제작</option></select></label>
+        <label>정렬<select name="sort"><option value="roi">수익률 높은 순</option><option value="profit">순수익 높은 순</option></select></label>
+      </div>
+      <details class="menu-disclosure"><summary>필터 · 투자 한도</summary>
+        <div class="profit-fields">
+          <label>전문기술<select name="skill"><option value="">전체</option><option>마법부여</option><option>재봉술</option><option>가죽세공</option><option>연금술</option></select></label>
+          <label>등급<select name="quality"><option value="">전체</option><option value="2">고급</option><option value="3">희귀</option><option value="4">영웅</option></select></label>
+          <label>장비<select name="type"><option value="">전체</option><option>무기</option><option>방어구</option></select></label>
+          <label>아이템 레벨 하한<input name="low" type="number" min="1"></label>
+          <label>아이템 레벨 상한<input name="high" type="number" min="1"></label>
+          <label>최소 수익률 (%)<input name="minRoi" type="number" step="any"></label>
+          <label>최소 순수익 (실버)<input name="minProfit" type="number" step="0.01"></label>
+          <label>최대 구매비 (골드)<input name="limit" type="number" min="0" step="0.0001"></label>
+        </div>
+      </details>
+      <details class="menu-disclosure"><summary>히나 추천 조건 · 수수료 · 갱신</summary>
+        <div class="profit-fields">
+          <label>투자 예산 (골드)<input name="budget" type="number" min="0" step="0.0001" placeholder="제한 없음"></label>
+          <label>목표 수익률 (%)<input name="target" type="number" min="0" value="20" required step="any"></label>
+          <label>목표 순수익 (실버)<input name="minimum" type="number" min="0" value="50" required step="0.01"></label>
+          <label>판매 수수료 (%)<input name="fee" type="number" min="0" max="100" step="0.01" required></label>
+          <label>기타 비용 (코퍼/회)<input name="extra" type="number" min="0" value="0" required></label>
+          <label>시세 유효 시간<input name="age" type="number" min="1" max="168" value="36" required></label>
+          <label>배포 시세 확인 (분)<input name="interval" type="number" min="5" max="1440" value="60" required></label>
+        </div>
+        <label><input type="checkbox" name="confirmed"> 현재 서버 수수료를 확인했습니다</label>
+        <label><input type="checkbox" name="verified" checked> 검증 완료된 추출 확률만 추천</label>
+        <label><input type="checkbox" name="fresh" checked> 최신 시세만 추천</label>
+      </details>
+    </div>
+    <div id="profit-list"></div>
+    <details class="menu-disclosure"><summary>마법부여 재료 시세 · 최근 30회</summary><div id="profit-prices"></div></details>
+    <p class="muted">최저 등록가에 모두 판매된 경우의 1회 기대값입니다. 등록 수량은 거래량이 아니며 체결가와 판매 확률은 제공되지 않습니다. 추천 합계는 정렬순으로 품목당 한 번씩 매물과 공유 쿨타임을 차감합니다.</p>
+  </details>
   <h3 id="wow-routes">오늘 골드 벌기</h3>
   <div class="wow-routes" aria-labelledby="wow-routes">
     <section aria-labelledby="wow-farm-title">

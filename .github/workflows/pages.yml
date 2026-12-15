@@ -58,7 +58,7 @@ jobs:
           node-version: '22'
       - run: npm install --no-audit --no-fund --package-lock=false
       - run: DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" npm run test:dashboard
-      - run: node --test house/house.test.js
+      - run: node --test house/house.test.js games/wow-market.test.js games/profit.test.js
       - name: Verify live HOUSE API responses
         env:
           DATA_GO_KR_API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
@@ -83,7 +83,7 @@ jobs:
       - run: npm install --no-audit --no-fund --package-lock=false
       - name: Verify dashboard menu discoverability
         run: DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" npm run test:dashboard
-      - run: node --test ota/protocol.test.js mind/mind.test.js games/wow-market.test.js house/house.test.js
+      - run: node --test ota/protocol.test.js mind/mind.test.js games/wow-market.test.js games/profit.test.js house/house.test.js
       - run: node desktop/scripts/validate-asset-manifest.mjs
       - run: node desktop/scripts/validate-asset-manifest.mjs idle-manifest.json
       - uses: actions/configure-pages@v5
@@ -91,10 +91,11 @@ jobs:
         env:
           HINA_OTA_STABLE_KEY: ${{ secrets.HINA_OTA_STABLE_KEY }}
           HINA_OTA_DEVELOPMENT_KEY: ${{ secrets.HINA_OTA_DEVELOPMENT_KEY }}
+          WOW_REFRESH_HOURS: ${{ vars.WOW_REFRESH_HOURS }}
           WOW_COOLDOWN_FEE_BPS: ${{ vars.WOW_COOLDOWN_FEE_BPS }}
           WOW_BLIZZARD_CLIENT_ID: ${{ secrets.WOW_BLIZZARD_CLIENT_ID }}
           WOW_BLIZZARD_CLIENT_SECRET: ${{ secrets.WOW_BLIZZARD_CLIENT_SECRET }}
-          HOUSE_ONLY_SCHEDULE: ${{ github.event.schedule == '17 3,9,15,21 * * *' && 'true' || 'false' }}
+          HOUSE_ONLY_SCHEDULE: ${{ github.event.schedule == '17 3,9,15,21 * * *' && !vars.WOW_REFRESH_HOURS && 'true' || 'false' }}
           HINA_OTA_DEV_REF: ${{ vars.HINA_OTA_DEV_REF }}
         run: bash scripts/stage-pages.sh "$RUNNER_TEMP/pages"
       - name: Prepare HOUSE public feed
@@ -150,6 +151,12 @@ jobs:
             `${name} ${source.status}, Seoul ${source.seoulRecords ?? 'unverified'}`).join('; ');
           console.log(`::notice title=Published HOUSE::${feed.updatedAt}; ${uniqueNotices(feed.notices).length} notices; ${counts}`);
           const market = readMarket(JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/live-wow.json', 'utf8')));
+          if (market.enchant) {
+            const {materials, books, candidates, pending, groups} = market.enchant;
+            const prices = Object.keys(materials).filter(id=>books[id]).length;
+            const routes = ['마력 추출','제작 후 추출','소모품 제작'].map(kind=>kind+' '+candidates.filter(r=>r.kind===kind).length);
+            console.log('::notice title=Published Forever professions::KR Horde '+market.houseId+'; materials '+prices+'/'+Object.keys(materials).length+'; '+routes.join(', ')+'; drop groups '+Object.keys(groups).length+'; pending '+pending);
+          }
           if (market.cooldown) {
             const rows = market.cooldown.rows.map(row => `${row.id} ${row.profit === null ? 'unavailable' : 'net ' + row.profit + ' copper'}`);
             console.log(`::notice title=Published cooldown market::KR Horde ${market.houseId}; ${market.observedAt}; ${market.cooldown.history.length} historical snapshots; ${rows.join('; ')}`);
