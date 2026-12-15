@@ -1,0 +1,10 @@
+**
+!package.json
+!brain/
+!brain/*.js
+!games/
+!games/*.js
+!games/forever/
+!games/forever/raid.json
+!house/
+!house/data.js

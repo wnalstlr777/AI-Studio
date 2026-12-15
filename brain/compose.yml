@@ -1,0 +1,16 @@
+services:
+  brain:
+    build:
+      context: ..
+      dockerfile: brain/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - memory:/data
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?required}
+      HINA_ADMIN_TOKEN: ${HINA_ADMIN_TOKEN:?required}
+      HINA_HOOK_TOKEN: ${HINA_HOOK_TOKEN:-}
+volumes:
+  memory:

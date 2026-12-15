@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'index.html'
+      - 'brain/**'
       - 'tests/dashboard/**'
       - 'playwright.dashboard.config.js'
       - 'package.json'
@@ -26,6 +27,7 @@ on:
     branches: [main]
     paths:
       - 'index.html'
+      - 'brain/**'
       - 'games/**'
       - 'tests/dashboard/**'
       - 'playwright.dashboard.config.js'
@@ -58,7 +60,7 @@ jobs:
           node-version: '22'
       - run: npm install --no-audit --no-fund --package-lock=false
       - run: DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" npm run test:dashboard
-      - run: node --test house/house.test.js games/wow-market.test.js games/profit.test.js
+      - run: node --test brain/brain.test.js house/house.test.js games/wow-market.test.js games/profit.test.js
       - name: Verify live HOUSE API responses
         env:
           DATA_GO_KR_API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
@@ -83,7 +85,7 @@ jobs:
       - run: npm install --no-audit --no-fund --package-lock=false
       - name: Verify dashboard menu discoverability
         run: DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" npm run test:dashboard
-      - run: node --test ota/protocol.test.js mind/mind.test.js games/wow-market.test.js games/profit.test.js house/house.test.js
+      - run: node --test brain/brain.test.js ota/protocol.test.js mind/mind.test.js games/wow-market.test.js games/profit.test.js house/house.test.js
       - run: node desktop/scripts/validate-asset-manifest.mjs
       - run: node desktop/scripts/validate-asset-manifest.mjs idle-manifest.json
       - uses: actions/configure-pages@v5
@@ -105,6 +107,8 @@ jobs:
           LH_API_KEY: ${{ secrets.LH_API_KEY }}
           HOUSE_MODE: ${{ github.event.schedule == '23 21 * * *' && 'retain' || github.event_name == 'workflow_dispatch' && 'manual' || 'collect' }}
         run: node scripts/collect-house.mjs "$RUNNER_TEMP/pages/house/house.json" "$HOUSE_MODE"
+      - name: Validate BRAIN inputs without private data
+        run: node brain/check-feed.js "$RUNNER_TEMP/pages"
       - name: Record WoW Forever collection status
         run: |
           node --input-type=module - "$RUNNER_TEMP/pages/games/wow-daily.json" <<'JS' >> "$GITHUB_STEP_SUMMARY"
@@ -169,3 +173,22 @@ jobs:
           echo '::error::Published Pages did not return the staged dashboard and data feeds'
           exit 1
 
+
+      - name: Signal private HINA AI BRAIN after verified deployment
+        env:
+          HINA_ENDPOINT: ${{ vars.HINA_BRAIN_URL }}
+          HINA_HOOK: ${{ secrets.HINA_HOOK_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          const {HINA_ENDPOINT:url,HINA_HOOK:key}=process.env;
+          if (url && key) {
+            try {
+              const target=new URL(url);
+              if (target.protocol!=='https:' || target.username || target.password || target.pathname!=='/') throw Error();
+              const response=await fetch(target.origin+'/refresh',{method:'POST',redirect:'error',
+                headers:{Authorization:'Bearer '+key},signal:AbortSignal.timeout(10000)});
+              if (response.status!==202) throw Error();
+              console.log('::notice::HINA AI BRAIN refresh accepted');
+            } catch {console.warn('::warning::BRAIN refresh unavailable. Check the private server poll.');}
+          } else console.log('::notice::HINA AI BRAIN webhook not configured');
+          JS
