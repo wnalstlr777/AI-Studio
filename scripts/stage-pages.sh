@@ -10,7 +10,7 @@ fi
 web_paths=(
   index.html app.webmanifest sw.js pwa/icon-192.png pwa/icon-512.png
   ota/release-note.txt ota/location.js ota/protocol.js ota/trust.js ota/ui.css ota/ui.js
-  games/market-data.js games/wow-panel.css games/wow-panel.js
+  games/profit.js games/profit-panel.js games/market-data.js games/wow-panel.css games/wow-panel.js
   shared/hina mind/mind.css mind/mind.js mind/domains.js mind/public-summary.js
 )
 house_paths=(house/data.js house/panel.js house/panel.css)

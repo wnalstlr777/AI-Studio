@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { readMarket, farmItems } from '../games/market-data.js';
+import { collect } from '../games/forever/collect.js';
+import { readMarket, farmItems, marketFeedLimit } from '../games/market-data.js';
 import { cooldownRecipes, cooldownModel, defaultCooldownFeeBps } from '../games/wow-cooldowns.js';
 import { conversionModel, conversions } from '../games/wow-conversions.js';
 
@@ -55,7 +56,7 @@ function indexListings(rows) {
     if (!positive(id) || !positive(quantity) || quantity > 1_000_000 || !positive(price) ||
         price > maximumCopper || row.item.bonus_lists?.length) continue;
     const entries = byItem.get(id) ?? [];
-    entries.push({ price, quantity });
+    entries.push({ price, quantity, buyout:row.unit_price == null ? row.buyout : undefined });
     byItem.set(id, entries);
   }
   for (const listings of byItem.values()) listings.sort((a, b) => a.price - b.price);
@@ -209,12 +210,14 @@ async function refresh(destination, previousFile) {
   // Keep a recent published snapshot on unrelated site builds to avoid rereading the market.
   const feeBps = Number(process.env.WOW_COOLDOWN_FEE_BPS || defaultCooldownFeeBps);
   if (!Number.isInteger(feeBps) || feeBps < 0 || feeBps > 10000) throw new Error('Invalid cooldown auction fee');
+  const interval = Number(process.env.WOW_REFRESH_HOURS || 20);
+  if (!Number.isInteger(interval) || interval < 1 || interval > 168) throw Error('Invalid market refresh interval');
   const previous = previousFile ? readMarket(JSON.parse(await readFile(previousFile, 'utf8'))) : undefined;
   if (previous) {
-    if (process.env.GITHUB_EVENT_NAME !== 'schedule' && previous.status === 'ready' &&
-        previous.farm && previous.craft && previous.craftModel === conversionModel && previous.comparedHouses &&
+    if ((process.env.GITHUB_EVENT_NAME !== 'schedule' || process.env.WOW_REFRESH_HOURS) && previous.status === 'ready' &&
+        previous.enchant && previous.farm && previous.craft && previous.craftModel === conversionModel && previous.comparedHouses &&
         previous.cooldown?.model === cooldownModel && previous.cooldown.feeBps === feeBps && !previous.cooldown.delayed &&
-        Date.now() - Date.parse(previous.observedAt) < 20 * hours) {
+        Date.now() - Date.parse(previous.observedAt) < interval * hours) {
       await writeFile(destination, JSON.stringify(previous) + '\n');
       return;
     }
@@ -267,19 +270,31 @@ async function refresh(destination, previousFile) {
     rows: cooldownRows.map(({ id, group, sale, listed, materials, cost, profit, daily }) =>
       ({ id, group, sale, listed, materials: materials.map(({ id, unitPrice, total }) => ({ id, unitPrice, total })), cost, profit, daily })),
   });
+  const items = new Map();
+  function lookup(id) {
+    if (!items.has(id)) items.set(id,request('/data/wow/item/' + id, 'static', 'ko_KR').then(r=>r.json()));
+    return items.get(id);
+  }
   const picks = await Promise.all(flips.map(async item => {
     let name = '아이템 #' + item.id;
     try {
-      const data = await (await request('/data/wow/item/' + item.id, 'static', 'ko_KR')).json();
+      const data = await lookup(item.id);
       if (typeof data.name === 'string' && data.name.trim()) name = data.name.slice(0, 120);
     } catch {
       // Forever's item endpoint can lag the auction feed.
     }
     return { ...item, name };
   }));
-  const result = readMarket({ schemaVersion: 1, game: 'wow-forever', region: 'kr', faction: 'horde',
+  if (previous?.houseId === houseId && previous.observedAt > observedAt) throw Error('Older market snapshot');
+  const enchant = await collect(market, previous?.houseId === houseId ? previous.enchant : undefined,
+    observedAt, async id => {
+      if (!items.has(id)) await new Promise(resolve=>setTimeout(resolve,100));
+      return lookup(id);
+    });
+  const result = readMarket({ enchant, schemaVersion: 1, game: 'wow-forever', region: 'kr', faction: 'horde',
     status: 'ready', feeBps: 500, houseId, listingCount, comparedHouses, observedAt, picks, farm, craft, craftModel: conversionModel, recipesChecked: recipes.length,
     cooldown: { model: cooldownModel, feeBps, rows: cooldownRows, history } });
+  if (Buffer.byteLength(JSON.stringify(result)) >= marketFeedLimit) throw Error('Market snapshot too large');
   await writeFile(destination, JSON.stringify(result) + '\n');
   const report = `KR Horde #${houseId}: ${listingCount} active listings, ${comparedHouses} houses compared; ${farm.length} farming, ${craft.length} crafting, ${picks.length} resale candidates; observed ${observedAt}`;
   console.log(process.env.GITHUB_ACTIONS ? '::notice::' + report : report);

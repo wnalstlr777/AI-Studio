@@ -8,7 +8,7 @@ const integer = value => Number.isSafeInteger(value) && value > 0;
 const label = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 120;
 const limited = (value, check) => value === undefined ||
   (Array.isArray(value) && value.length <= 3 && value.every(check));
-export const marketFeedLimit = 128 * 1024;
+export const marketFeedLimit = 4 * 1024 * 1024;
 const money = value => value === null || Number.isSafeInteger(value);
 const stamp = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
 const basisPoints = value => Number.isInteger(value) && value >= 0 && value <= 10000;
@@ -40,8 +40,28 @@ function validCooldown(value) {
       (!index || point.observedAt > value.history[index - 1].observedAt) && rowsValid(point.rows, cooldownRow));
 }
 
+import { validDrops } from './profit.js';
+
+function validEnchant(data, time) {
+  const dict = value => value && typeof value === 'object' && !Array.isArray(value);
+  return label(data?.build) && [data.cache,data.materials,data.names,data.books,data.groups,data.intermediates].every(dict) &&
+    Object.values(data.materials).every(label) &&
+    Object.values(data.groups).every(record=>validDrops(record,data.materials)) &&
+    Object.values(data.books).every(b=>integer(b?.mean) && integer(b.listed) && Array.isArray(b.tiers) &&
+      b.tiers.length && b.tiers.length <= 64 && b.tiers.every(t=>Array.isArray(t) && [2,3].includes(t.length) && t.every(integer))) &&
+    Array.isArray(data.history) && data.history.length <= 30 && data.history.at(-1)?.at === time &&
+    data.history.every(p=>stamp(p.at) && dict(p.prices) && Object.values(p.prices).every(integer)) &&
+    Array.isArray(data.candidates) && [...data.candidates,...Object.values(data.intermediates)].every(r=>
+      integer(r?.id) && label(r.name) && integer(r.quantity) && Array.isArray(r.inputs) && r.inputs.length &&
+      r.inputs.every(t=>Array.isArray(t) && t.length === 2 && t.every(integer))) &&
+    data.candidates.every(r=>r.kind === '소모품 제작' ||
+      (['마력 추출','제작 후 추출'].includes(r.kind) && integer(r.group) && integer(r.level) &&
+        Number.isInteger(r.required) && r.required >= 0 && [2,3,4].includes(r.quality)));
+}
+
 export function readMarket(value) {
-  if (value?.schemaVersion !== 1 || value.region !== 'kr' || value.faction !== 'horde' ||
+  if (value?.schemaVersion !== 1 || (value.enchant !== undefined &&
+      (value.status !== 'ready' || !validEnchant(value.enchant,value.observedAt))) || value.region !== 'kr' || value.faction !== 'horde' ||
       value.game !== 'wow-forever' || value.feeBps !== 500 ||
       !['unconnected', 'ready'].includes(value.status) || !Array.isArray(value.picks) ||
       value.picks.length > 10 ||

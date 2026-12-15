@@ -55,3 +55,21 @@ Pages 설치본을 로컬에서 확인하려면 커밋한 소스로 `bash script
 [Forever API 경로 참고](https://us.forums.blizzard.com/en/blizzard/t/wow-forever-api-what-works-so-far-plus-a-ts-client/60334) · [시세·제작 자료](https://thott.bot/)
 
 GAME의 **쿨타임 제작 수익**은 같은 한국 호드 경매장 스냅샷에서 완제품 최저 등록가와 재료 매입비를 비교합니다. 달빛 옷감 95시간, 아케이나이트·군단석 주괴 47시간(공유), 정제 소금 71시간을 사용합니다. 실제 체결가는 제공되지 않습니다. 수수료를 변경하려면 `github-pages` 환경 변수 `WOW_COOLDOWN_FEE_BPS`에 베이시스 포인트를 지정합니다(기본 500 = 5%). 최근 30일의 관측값을 최대 30개 보관하며 같은 경매장의 최근 7일 기록을 상세에 표시합니다. [포에버 쿨타임 데이터](https://github.com/ThreeLightsInTheDark/ProfessionsForever/blob/19e7361d61b36874912ab5053d1bf4f4f41a893f/Data/Cooldowns.lua)
+
+### GAME · 전문기술 수익 분석
+
+기존 한국 호드 경매장 스냅샷과 같은 경매장 ID·관측 시각을 사용한다. 기본 수집 시각은 매일 06:23 KST다. GitHub Pages 변수 `WOW_REFRESH_HOURS`(1~168)를 지정하면 기존 HOUSE 예약 시각에도 수집 여부를 검사하고 지정 시간 이상 지난 경우에만 다시 수집한다. 화면의 확인 주기(기본 60분)는 배포된 파일만 읽는다. Blizzard 인증 정보는 브라우저로 보내지 않는다.
+
+- [Skillwright](https://github.com/vBaustad/Skillwright/tree/main/Data) 포에버 빌드 1.60.1.71346의 제작법과 추출 그룹을 사용한다. [라이선스](games/forever/LICENSE). 같은 빌드의 소스에서 `python3 games/forever/import.py /path/to/Skillwright`로 재생성한다. 빌드를 바꿀 때 추출 자료도 다시 검토한다.
+- 기존 수집기가 중복 경매 ID와 변형 아이템을 거른 후 포에버 아이템 API에서 수집당 최대 240개의 미조회 ID를 순차 조회한다. 등급·장비 분류·아이템 레벨로 그룹을 찾고 착용 레벨은 별도로 표시한다. 거래용품 7/12는 재료로 자동 등록한다. 소모품은 제작법과 현재 매물이 모두 필요하다. 미조회 장비는 조회 완료 후 표시한다.
+- 재료 평균가는 등록 수량 가중 평균이다. 매입은 저가순 최대 64개 가격 구간 또는 묶음까지 계산하며 부족하면 보류한다. 두루마리 직접 제작과 구매 중 싼 쪽을 사용한다. 상점 가격과 남는 묶음의 잔존 가치는 반영하지 않는다. 추천 합계는 표시 순서에 따른 한 번씩의 매입 계획이며 전역 최적해를 보장하지 않는다.
+- 판매 수수료는 기존 `WOW_COOLDOWN_FEE_BPS`를 초기 가정으로 사용한다. 서버 정책이 확인되기 전에는 새 패널의 추천을 보류한다. 기타 비용은 1회 고정액이다. 체결가·실제 거래량·판매 성공률은 현재 피드에서 확인할 수 없다.
+
+**추출 자료 관리** — 클라이언트에는 그룹만 있고 확률은 없다. 검증되지 않은 클래식 확률을 넣지 않는다. `games/forever/drops.json`의 빈 그룹은 보류 상태다. 포에버 SkillwrightDB.de에서 캐릭터 정보를 제외한 집계만 JSON으로 내보내 최상위에 `game`(wow-forever), `build`, `source`(관측 출처), `de`를 둔다. `de`는 그룹 ID별로 추출 횟수 `n`과 재료 ID별 `mats`(seen, total, min, max)를 담는다.
+
+```sh
+node games/forever/observations.js /path/to/forever-observations.json > /tmp/forever-review.json
+node --test games/wow-market.test.js games/profit.test.js
+```
+
+한 번에 한 종류가 나온 완전한 표본만 변환한다. 확률은 출현 비율을 만분율로 반올림하고 수량은 실제 관측 평균을 쓴다. 표본은 기본 미검증이다. 출처·빌드·그룹·분포·수량과 재료 ID를 검토한 뒤 해당 그룹만 drops.json에 병합한다. 검증이 끝난 그룹만 `verified`를 true로 설정한다. 게임 내 매매는 자동화하지 않는다.

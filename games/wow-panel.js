@@ -1,3 +1,4 @@
+import { profitPanel } from './profit-panel.js';
 import { appRoot } from '../ota/location.js';
 import { cooldownWinners, farmItems, readMarket } from './market-data.js';
 
@@ -126,13 +127,18 @@ function showCooldowns(market, previous) {
   result.append(node('p', '판매가는 최저 개당 등록가입니다. 재료비는 필요한 수량을 최저가부터 매입하는 기준이며, 실제 판매 수익·재등록 비용·전문기술 육성 비용과 차이가 있을 수 있습니다.', 'muted'));
 }
 
+const updateProfit = profitPanel(gold,showMarket);
+let loading = false;
 async function showMarket() {
+  if (loading) return;
+  loading = true;
   try {
     const response = await fetch(new URL('games/wow-daily.json', appRoot(import.meta.url)), {
       credentials: 'omit', cache: 'no-cache', signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) throw new Error('Market unavailable');
     const market = readMarket(await response.json());
+    updateProfit(market,response.headers.get('X-Hina-Offline') === '1');
     if (market.status === 'unconnected') {
       if (cooldownStatus) cooldownStatus.textContent = '한국 호드 시세 미연결 · 쿨타임 수익 확인 불가';
       status.textContent = '한국 호드 시세 미연결 · 오늘의 추천을 계산할 수 없어요.';
@@ -159,8 +165,9 @@ async function showMarket() {
       `개당 매입 ${gold(item.buy)} · 현재 판매가 ${gold(item.reference)} · 예상 차익 +${gold(item.estimatedProfit)} · 최저가 ${item.quantity}개`,
     ]), '재판매 기준을 충족한 매물이 없습니다.');
   } catch {
+    updateProfit(null,true);
     status.textContent = '경매장 시세를 불러오지 못했어요.';
     if (cooldownStatus) cooldownStatus.textContent = '쿨타임 제작 시세를 불러오지 못했어요.';
-  }
+  } finally { loading=false; }
 }
 showMarket();

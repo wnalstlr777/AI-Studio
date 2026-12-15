@@ -54,3 +54,37 @@
   .wow-cooldown-value { text-align: left; }
   .wow-cooldown-mobile-label { display: block; font-size: .75rem; }
 }
+
+#wow-profit { font-size: .93rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#wow-profit > summary { font-size: 1rem; }
+#wow-profit .profit-fields, .profit-metrics {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 150px),1fr)); gap:10px; margin:12px 0;
+}
+#wow-profit label { display:block; font-size:.86rem; margin:5px 0; }
+#wow-profit :is(select,input[type=number]) {
+  display:block; width:100%; box-sizing:border-box; min-height:44px; margin-top:4px;
+  border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:9px; padding:6px;
+}
+.profit-metrics div { background:#edf3e7; color:#30563e; padding:10px; border-radius:10px; }
+.profit-metrics strong { display:block; font-size:1.05rem; }
+#wow-profit small { display:block; font-size:.81rem; }
+#wow-profit .profit-up { color:#17643c; }
+#wow-profit .profit-down { color:#ae3232; }
+#wow-profit .profit-high { background:#dbefdb; border-radius:6px; padding:3px; }
+.profit-row { display:grid; grid-template-columns:minmax(0,1.5fr) repeat(4,minmax(0,1fr)); gap:8px;
+  border-bottom:1px solid var(--line); align-items:center; padding:10px 0; min-height:44px; }
+.profit-row > :not(:first-child) { text-align:right; }
+.profit-row::-webkit-details-marker { display:none; }
+.profit-row .profit-label { display:none; }
+#wow-profit .profit-header { color:var(--muted); font-size:.83rem; }
+#profit-list details[open] { padding-bottom:10px; }
+#profit-list details[open] summary { background:#fff4de; }
+#profit-prices svg { width:100%; height:80px; }
+#profit-prices li { margin:6px 0; }
+@media(max-width:740px) {
+  .profit-row { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .profit-row > :first-child { grid-column:1/-1; }
+  .profit-row > :not(:first-child) { text-align:left; }
+  #wow-profit .profit-header { display:none; }
+  .profit-row .profit-label { display:block; color:var(--muted); font-size:.78rem; }
+}
