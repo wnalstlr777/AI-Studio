@@ -28,7 +28,8 @@ export function housing(raw, now) {
         units:n.units.map(u=>({...u,districtDifferencePct:u.area>0 && u.price>0 ?
           pct(u.price/u.area,benchmark?.medianWonPerM2):null}))};
     }).sort(order);
-  return {at:updatedAt, scope:'서울', rows, unavailable:Object.keys(sources).filter(k=>sources[k].status!=='ready')};
+  return {at:updatedAt, scope:'서울', rows,
+    districtMarket:molit.status==='ready'?{month:molit.month,sales:molit.districtPrices,jeonse:molit.jeonse,rentStatus:molit.rentStatus}:null, unavailable:Object.keys(sources).filter(k=>sources[k].status!=='ready')};
 }
 
 export function market(raw, now, profile) {

@@ -8,3 +8,5 @@
 !games/forever/raid.json
 !house/
 !house/data.js
+!scripts/
+!scripts/house-api.mjs
