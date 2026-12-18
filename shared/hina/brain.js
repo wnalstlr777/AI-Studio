@@ -1,3 +1,4 @@
+import {renderStudio} from './studio.js';
 const $=id=>document.getElementById('brain-'+id);
 const panels=[...document.querySelectorAll('[data-brain]')];
 const labels={age:'나이',region:'거주 지역',homeless:'무주택 여부',household:'가구 구성',assets:'보유 자산 (원)',
@@ -102,7 +103,7 @@ function renderPanel(panel,data) {
   if (result.dataset.current===(last?.analysis_id ?? 'none')) return;
   result.dataset.current=last?.analysis_id ?? 'none';
   result.replaceChildren(last?opinion(last):el('p','등록된 AI 의견이 없습니다.'));
-  if (last?.important) window.dispatchEvent(new CustomEvent('hina:news',{detail:{id:'brain-'+last.analysis_id}}));
+  if (last?.important && !data.studio) window.dispatchEvent(new CustomEvent('hina:news',{detail:{id:'brain-'+last.analysis_id}}));
   const message=el('p','','muted');
   result.append(button('AI 재분석',async()=>{
     try {
@@ -140,10 +141,16 @@ async function refresh(initial=false) {
     $('lock').hidden=false;
     $('status').textContent=data.connected?'개인 서버 연결됨':'서버 연결됨 · OpenAI 키 미설정';
     renderStats(data);
+    renderStudio(data.studio,async command=>{
+      await api('/studio',command);
+      await refresh();
+    });
+    if (data.studio) delay=data.studio.agents.some(a=>a.task)?3000:30000;
     for (const p of panels) renderPanel(p,data);
     if (Object.values(data.states).some(s=>['분석 중','데이터 수집 중'].includes(s.status))) delay=3000;
   } catch(e) {
     if (active!==session) return;
+    renderStudio(null);
     if (initial) lock();
     report(e);
     for (const p of panels) p.querySelector('small').textContent='연결 실패 · 최신 상태 확인 필요';
@@ -152,6 +159,7 @@ async function refresh(initial=false) {
   }
 }
 function lock() {
+  renderStudio(null);
   session=null;
   clearTimeout(timer);
   $('token').value='';

@@ -12,6 +12,21 @@ const json=JSON.stringify;
 const parse=r=>r && JSON.parse(r.data);
 const day=86400000;
 
+export function materialChange(current,previous) {
+  if (current.feeBps!==previous.feeBps || current.rows.length!==previous.rows.length) return true;
+  const old=new Map(previous.rows.map(row=>[row.id,row]));
+  return current.rows.some(row=>{
+    const before=old.get(row.id);
+    if (!before) return true;
+    return ['price','listed','profit','cost'].some(key=>{
+      const x=before[key],y=row[key];
+      if (x===y) return false;
+      return x==null || y==null || Math.sign(x)!==Math.sign(y) ||
+        Math.abs(y-x)>=Math.abs(x)*(key==='listed'?0.2:0.05);
+    });
+  });
+}
+
 export function validate(s) {
   const validIds=a=>Array.isArray(a) && a.length<=30 && a.every(i=>Number.isSafeInteger(i)&&i>0);
   const text=x=>typeof x==='string' && x.length<=500;
@@ -40,6 +55,8 @@ export class Brain {
       CREATE TABLE IF NOT EXISTS attempted(category TEXT PRIMARY KEY, signature TEXT);
       CREATE TABLE IF NOT EXISTS events(category TEXT, at TEXT, status TEXT, detail TEXT);
     `);
+    if (!this.all('PRAGMA table_info(usage)').some(c=>c.name==='category'))
+      this.db.exec("ALTER TABLE usage ADD COLUMN category TEXT DEFAULT 'legacy'");
     this.states={};
     for (const c of categories) this.states[c]=this.one('SELECT * FROM events WHERE category=? ORDER BY rowid DESC LIMIT 1',c) ?? {status:'대기 중'};
     this.pending=new Map();
@@ -92,7 +109,7 @@ export class Brain {
   tick() {return Promise.all(categories.map(c=>this.queue(c)));}
   async analyze(c,manual) {
     const s=this.settings();
-    if (!manual && (!s.enabled || !s[c])) return this.state(c,'대기 중','자동 분석 꺼짐');
+    if (!manual && (!s.enabled || !s[c] || this.budget?.().disabled.includes(c==='HOUSE'?'estate':'market'))) return this.state(c,'대기 중','자동 분석 꺼짐');
     this.state(c,'데이터 수집 중');
     const raw=await this.load(c);
     const now=this.clock();
@@ -106,13 +123,19 @@ export class Brain {
     if (prior && prior.at>at) throw Error('이전 자료');
     const id=hash([c,facts]);
     this.run('INSERT OR IGNORE INTO snapshots VALUES(?,?,?,?,?)',id,c,scope,at,json(facts));
+    this.observe?.(c,facts,parse(prior));
     const latest=this.one('SELECT * FROM opinions WHERE category=? ORDER BY rowid DESC LIMIT 1',c);
     const prev=parse(latest);
     const previousFacts=prev && parse(this.one('SELECT data FROM snapshots WHERE id=? AND scope=?',prev.source_snapshot_id,scope));
-    const feedback=this.all('SELECT opinion,note FROM feedback WHERE category=? ORDER BY rowid DESC LIMIT 4',c);
-    const {at:timestamp,...content}=facts;
-    const fingerprint=hash([content,profile,s.criteria,feedback]);
+    const feedback=this.all('SELECT rowid,opinion,note FROM feedback WHERE category=? ORDER BY rowid DESC LIMIT 4',c);
+    const signatureFor=({at,...content})=>hash([content,profile,s.criteria,feedback]);
+    const timestamp=facts.at;
+    const fingerprint=signatureFor(facts);
     if (!manual && latest?.fingerprint===fingerprint) return this.state(c,'분석 완료','변경 없음 · 기존 의견 유지');
+    // Compare with the last paid analysis, so small changes can accumulate.
+    if (c==='GAME' && this.budget && previousFacts && !manual &&
+        latest?.fingerprint===signatureFor(previousFacts) &&
+        !materialChange(facts,previousFacts)) return this.state(c,'분석 완료','소폭 변동 · 기존 의견 유지');
     if (!this.send) return this.state(c,'대기 중','서버 OpenAI 키 미설정');
     const signature=hash([id,fingerprint,s.model,s.priority]);
     if (!manual && this.one('SELECT signature FROM attempted WHERE category=?',c)?.signature===signature) {
@@ -150,9 +173,16 @@ export class Brain {
       if (json(this.settings())!==json(s)) return this.state(c,'대기 중','설정 변경');
       // One token per UTF-8 byte plus framing margin. Uncertain calls retain the reservation.
       const reserve=cost(model,Buffer.byteLength(json(req))+2048,req.max_output_tokens);
+      const budget=this.budget?.();
+      if (budget) {
+        const calls=this.one('SELECT count(*) n FROM usage WHERE day=? AND category=?',dayInKorea(this.clock()),c).n;
+        if (calls>=budget[c==='HOUSE'?'estateCalls':'marketCalls'] ||
+            (budget.dailyUSD>0 && this.totals().daily+reserve>Math.floor(budget.dailyUSD*1e6)))
+          return this.state(c,'대기 중','일일 예산 도달 · AI 분석 중지');
+      }
       if (this.totals().monthly+reserve>Math.floor(s.limit*1e6)) return this.state(c,'대기 중','월 한도 부족 · 자동 분석 중지');
       this.run('INSERT OR REPLACE INTO attempted VALUES(?,?)',c,signature);
-      const usage=this.run("INSERT INTO usage VALUES(?,?,0,0,?,'reserved')",dayInKorea(this.clock()),model,reserve).lastInsertRowid;
+      const usage=this.run("INSERT INTO usage VALUES(?,?,0,0,?,'reserved',?)",dayInKorea(this.clock()),model,reserve,c).lastInsertRowid;
       let res;
       try {res=await this.send(req);} catch { /* Unknown charge. Keep reservation. */ }
       if (!res?.ok) {
@@ -178,7 +208,7 @@ export class Brain {
           item.reason='양의 순수익 확인 불가';
         }
       }
-      const result={...answer,analysis_id:randomUUID(),category:c,trigger_type:trigger,source_snapshot_id:id,
+      const result={...answer,feedback_ids:feedback.map(f=>f.rowid),analysis_id:randomUUID(),category:c,trigger_type:trigger,source_snapshot_id:id,
         analyzed_at:this.clock().toISOString(),previous_analysis_id:prev?.analysis_id ?? null,
         model:body.model ?? model,token_usage:{input,output},estimated_cost:amount/1e6,
         source_references:[paths[c],...context.rows.map(r=>r.url).filter(Boolean)],

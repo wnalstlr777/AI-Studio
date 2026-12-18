@@ -394,6 +394,31 @@ details[open] > summary > .disclosure-state .when-closed { display: none; }
 .brain-note summary { padding-block:10px; }
 .brain-note [data-opinion] { background:var(--surface); border-radius:10px; margin:12px 0; padding:12px; }
 .brain-note [data-opinion] p { margin:6px 0; }
+#studio { margin-block:16px; overflow-wrap:anywhere; }
+#studio h2,#studio h3,#studio p { margin:6px 0; }
+.chief { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+.chief img { object-fit:contain; }
+.chief div:first-of-type { flex:1 1 160px; }
+.chief small,#studio small { color:var(--muted); font-size:.82rem; }
+#studio-team,.studio-measures { display:grid; gap:12px; grid-template-columns:repeat(3,minmax(0,1fr)); margin:16px 0; }
+#studio-team article { border:1px solid var(--line); border-top:4px solid var(--accent); padding:14px; border-radius:13px; display:flex; flex-direction:column; gap:6px; background:var(--surface); }
+#studio-team article strong { color:var(--accent); letter-spacing:.04em; }
+#studio-team article > div:first-child {display:flex; align-items:center; gap:6px; justify-content:space-between;flex-wrap:wrap}
+#studio-team article > p { font-size:.93rem; flex:1; }
+#studio-team small { display:block; }
+#studio :is(button,a.btn) { min-height:44px; margin:3px 5px 3px 0; }
+#studio details { border-top:1px solid var(--line); padding-block:6px; }
+#studio summary { padding:9px 0; font-weight:650; }
+#studio article summary { font-size:.9rem; }
+#studio .stamp { background:var(--green-soft); padding:3px 9px; border-radius:14px; color:var(--green); font-size:.82rem; }
+#studio .brief,#studio .critical { padding:12px 15px; margin-block:10px; background:var(--green-soft); border-radius:12px; }
+#studio .critical { color:#7c3726; background:#fff0dc; }
+#studio .critical .btn { color:var(--ink); }
+#studio input[type=number],#studio textarea { padding:10px; border-radius:8px; display:block; width:100%; box-sizing:border-box; border:1px solid var(--line); font:inherit; }
+.studio-measures > div { display:flex; gap:10px; align-items:center; font-size:.9rem; }
+.studio-ring { display:grid; place-items:center; flex:none; width:68px; height:68px; border-radius:50%; background:radial-gradient(circle,var(--surface) 55%,transparent 57%),conic-gradient(var(--green) var(--progress),#dfe7de 0); }
+@media(max-width:1020px){ #studio-team,.studio-measures {grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media(max-width:660px){ #studio-team,.studio-measures {grid-template-columns:minmax(0,1fr)} .chief img {width:60px;height:72px} #studio .chief {gap:8px} }
 </style>
 </head>
 <body>
@@ -410,6 +435,7 @@ details[open] > summary > .disclosure-state .when-closed { display: none; }
   <nav class="studio-nav" aria-label="스튜디오 메뉴">
     <ul>
       <li><a href="#dashboard" aria-current="location">대시보드</a></li>
+      <li><a href="#studio">통합 보고</a></li>
       <li><a href="#hina-mind">HINA MIND</a></li>
       <li><a href="#house">HOUSE</a></li>
       <li><a href="#game">GAME</a></li>
@@ -437,11 +463,25 @@ details[open] > summary > .disclosure-state .when-closed { display: none; }
         <span class="hero-card-arrow" aria-hidden="true"></span>
       </a>
     </div>
+<section id="studio" class="panel" aria-labelledby="studio-heading">
+  <div class="chief">
+    <img id="studio-avatar" width="84" height="98" alt="히나" src="./shared/hina/assets/secretary.png">
+    <div><small>HINA AI STUDIO 2.0 · CHIEF OF STAFF</small>
+      <h2 id="studio-heading">히나의 통합 보고</h2>
+      <div id="studio-status" role="status">개인 서버 연결 대기</div>
+    </div>
+    <a class="btn" href="#brain">연결 및 설정</a>
+  </div>
+  <div id="studio-brief"></div>
+  <div id="studio-team"></div>
+  <div id="studio-operations"></div>
+</section>
 <section class="panel mind" id="hina-mind" aria-labelledby="mind-title">
   <div class="mind-heading">
     <h2 id="mind-title">HINA MIND</h2>
     <p id="mind-connection" class="muted" role="status">CORE 연결 확인 중</p>
   </div>
+  <div id="studio-memory"></div>
   <div class="mind-layout">
     <div class="secretary" id="hina-secretary" data-state="IDLE" role="status" aria-live="polite"><div class="mind-orbit" aria-hidden="true"><svg id="mind-chart" viewBox="0 0 320 320" focusable="false"></svg><div class="secretary-figure"><img id="hina-character" alt="히나 비서"></div></div><div class="secretary-message"><strong>히나 비서</strong><div id="hina-message" hidden></div><small id="hina-status">QA 조회 전 · 에이전트 미연결</small><small id="hina-asset">전용 애니메이션 미제작</small></div></div>
     <div class="mind-detail">
@@ -613,7 +653,7 @@ details[open] > summary > .disclosure-state .when-closed { display: none; }
   </div>
 </details>
 <div class="stats"><div class="stat"><small>연결 예정 프로젝트</small><b>02</b><small>Sea · HINA</small></div><div class="stat"><small>에이전트 역할</small><b>08</b><small>기획 · UI · 배경 · 캐릭터 · 모션 · 이펙트 · 개발 · QA</small></div><div class="stat"><small>자동 검수 구성</small><b>01</b><small>Sea 브라우저 스모크 테스트</small></div></div>
-<div class="layout"><section class="panel menu-section" id="agent-office"><h3>에이전트 오피스</h3><div class="muted">현재는 역할 시각화 화면입니다. 에이전트의 실시간 작업 상태는 아직 연결되지 않았어요.</div><div class="department-toolbar"><strong>게임 개발 부서</strong><span>부서를 선택해 업무 창 열기</span></div><div class="departments" id="departments"></div><section id="department-window" class="department-window" hidden aria-live="polite"><div class="department-heading"><div><div class="eyebrow">DEPARTMENT WORKSPACE</div><h3 id="department-title"></h3></div><button class="btn" id="department-close" aria-label="부서 창 닫기">닫기</button></div><p class="muted" id="department-summary"></p><h4>담당 업무</h4><ul id="department-duties"></ul><div class="issue-manager"><h4>최근 7일 이슈 <span id="department-issue-count">0건</span></h4><div id="department-issue-list" class="muted">등록된 이슈 없음</div><div class="issue-controls"><input id="department-issue-input" maxlength="160" placeholder="이슈 내용 입력" aria-label="이슈 내용"><button class="btn" id="department-add-issue">이슈 등록</button></div><p class="muted">이슈 기록은 이 브라우저에 저장됩니다. GitHub Issues 자동 연동은 아직 없습니다.</p></div><div class="department-meta"><span class="badge">역할 정의됨 · AI 실행 미연결</span><a class="link" href="https://github.com/wnalstlr777/AI-Studio/blob/main/AGENTS.md" target="_blank" rel="noopener">공통 규칙 보기</a></div></section><div class="line"></div><div class="line"></div><h3>공통 개발 규칙</h3><div class="list"><div class="item"><div><strong>월드 UI 공통 규칙</strong><div><span>거리 · 가림 · 위치 · 캐릭터 겹침</span></div></div><a class="link" href="https://github.com/wnalstlr777/AI-Studio/blob/main/rules/world-ui.md" target="_blank" rel="noopener">보기 ↗</a></div><div class="item"><div><strong>에이전트 운영 규칙</strong><div><span>작업 분배 · 최소 수정 · 검수 보고</span></div></div><a class="link" href="https://github.com/wnalstlr777/AI-Studio/blob/main/AGENTS.md" target="_blank" rel="noopener">보기 ↗</a></div></div></section>
+<div class="layout"><section class="panel menu-section" id="agent-office"><h3>에이전트 오피스</h3><div class="muted">게임 개발 부서의 업무와 이슈를 관리합니다. 전문 에이전트 상태는 상단 통합 보고에서 확인하세요.</div><div class="department-toolbar"><strong>게임 개발 부서</strong><span>부서를 선택해 업무 창 열기</span></div><div class="departments" id="departments"></div><section id="department-window" class="department-window" hidden aria-live="polite"><div class="department-heading"><div><div class="eyebrow">DEPARTMENT WORKSPACE</div><h3 id="department-title"></h3></div><button class="btn" id="department-close" aria-label="부서 창 닫기">닫기</button></div><p class="muted" id="department-summary"></p><h4>담당 업무</h4><ul id="department-duties"></ul><div class="issue-manager"><h4>최근 7일 이슈 <span id="department-issue-count">0건</span></h4><div id="department-issue-list" class="muted">등록된 이슈 없음</div><div class="issue-controls"><input id="department-issue-input" maxlength="160" placeholder="이슈 내용 입력" aria-label="이슈 내용"><button class="btn" id="department-add-issue">이슈 등록</button></div><p class="muted">이슈 기록은 이 브라우저에 저장됩니다. GitHub Issues 자동 연동은 아직 없습니다.</p></div><div class="department-meta"><span class="badge">역할 정의됨 · AI 실행 미연결</span><a class="link" href="https://github.com/wnalstlr777/AI-Studio/blob/main/AGENTS.md" target="_blank" rel="noopener">공통 규칙 보기</a></div></section><div class="line"></div><div class="line"></div><h3>공통 개발 규칙</h3><div class="list"><div class="item"><div><strong>월드 UI 공통 규칙</strong><div><span>거리 · 가림 · 위치 · 캐릭터 겹침</span></div></div><a class="link" href="https://github.com/wnalstlr777/AI-Studio/blob/main/rules/world-ui.md" target="_blank" rel="noopener">보기 ↗</a></div><div class="item"><div><strong>에이전트 운영 규칙</strong><div><span>작업 분배 · 최소 수정 · 검수 보고</span></div></div><a class="link" href="https://github.com/wnalstlr777/AI-Studio/blob/main/AGENTS.md" target="_blank" rel="noopener">보기 ↗</a></div></div></section>
 <aside class="panel menu-section" id="sea-qa"><h3>Sea QA</h3><div class="muted">GitHub Actions의 실행 결과를 확인할 수 있어요.</div><div class="line"></div><div id="run-result">실행 기록을 확인하려면 아래 버튼을 눌러 주세요.</div><div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="check">결과 확인</button><a class="btn" href="https://github.com/wnalstlr777/AI-Studio/actions/workflows/sea-qa.yml" target="_blank" rel="noopener">Actions 열기 ↗</a></div><div class="line"></div><h3>프로젝트</h3><div class="list"><div class="item"><div><strong><span class="dot"></span>Sea</strong><div><span>Three.js · 양식 / 말풍선 QA</span></div></div><a class="link" href="https://wnalstlr777.github.io/Sea/" target="_blank" rel="noopener">게임 ↗</a></div><div class="item"><div><strong><span class="dot amber"></span>HINA</strong><div><span>Three.js · 검수 연결 예정</span></div></div><span class="badge">예정</span></div></div></aside></div><p class="foot">AI Studio v0.1 · 화면은 실제 AI 작업 실행기가 아닌 관리 대시보드입니다. QA 상태는 조회 가능할 때만 표시합니다.</p>
 </main>
 </div><script type="module" src="./shared/hina/brain.js"></script><script type="module" src="./shared/hina/dashboard.js"></script><script type="module" src="./mind/mind.js"></script><script type="module" src="./ota/ui.js"></script><script type="module" src="./games/wow-panel.js"></script><script type="module" src="./house/panel.js"></script><script>

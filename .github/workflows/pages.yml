@@ -60,10 +60,11 @@ jobs:
           node-version: '22'
       - run: npm install --no-audit --no-fund --package-lock=false
       - run: DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" npm run test:dashboard
-      - run: node --test brain/brain.test.js house/house.test.js games/wow-market.test.js games/profit.test.js
+      - run: node --test brain/brain.test.js brain/studio.test.js house/house.test.js games/wow-market.test.js games/profit.test.js
       - name: Verify live HOUSE API responses
         env:
           DATA_GO_KR_API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
+          MOLIT_RENT_API_KEY: ${{ secrets.MOLIT_RENT_API_KEY }}
           MOLIT_RTMS_API_KEY: ${{ secrets.MOLIT_RTMS_API_KEY }}
           LH_API_KEY: ${{ secrets.LH_API_KEY }}
         run: node scripts/collect-house.mjs "$RUNNER_TEMP/house-verification.json" verify
@@ -85,7 +86,7 @@ jobs:
       - run: npm install --no-audit --no-fund --package-lock=false
       - name: Verify dashboard menu discoverability
         run: DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" npm run test:dashboard
-      - run: node --test brain/brain.test.js ota/protocol.test.js mind/mind.test.js games/wow-market.test.js games/profit.test.js house/house.test.js
+      - run: node --test brain/brain.test.js brain/studio.test.js ota/protocol.test.js mind/mind.test.js games/wow-market.test.js games/profit.test.js house/house.test.js
       - run: node desktop/scripts/validate-asset-manifest.mjs
       - run: node desktop/scripts/validate-asset-manifest.mjs idle-manifest.json
       - uses: actions/configure-pages@v5
@@ -103,6 +104,7 @@ jobs:
       - name: Prepare HOUSE public feed
         env:
           DATA_GO_KR_API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
+          MOLIT_RENT_API_KEY: ${{ secrets.MOLIT_RENT_API_KEY }}
           MOLIT_RTMS_API_KEY: ${{ secrets.MOLIT_RTMS_API_KEY }}
           LH_API_KEY: ${{ secrets.LH_API_KEY }}
           HOUSE_MODE: ${{ github.event.schedule == '23 21 * * *' && 'retain' || github.event_name == 'workflow_dispatch' && 'manual' || 'collect' }}

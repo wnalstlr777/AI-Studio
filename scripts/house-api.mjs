@@ -14,12 +14,12 @@ function credential(name) {
   catch { throw new Error('invalid-key-encoding'); }
 }
 
-async function request(endpoint, key, parameters, format) {
+async function request(endpoint, key, parameters, format, signal) {
   const url = new URL(endpoint);
   url.search = new URLSearchParams({ ...parameters, serviceKey: key });
   let response;
   try {
-    response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(20000) });
+    response = await fetch(url, { redirect: 'error', signal: signal ? AbortSignal.any([signal,AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000) });
   } catch { throw new Error('network-error'); }
   if (!response.ok) {
     let providerCode;
@@ -82,9 +82,10 @@ function officialLink(value, domain) {
   return null;
 }
 
-export function applyNotice(row, source) {
+export function applyNotice(row, source, regions=[]) {
   const area = str(row.HSSPLY_ADRES);
-  if (!seoul.test(area) && str(row.SUBSCRPT_AREA_CODE_NM) !== '서울') return null;
+  if (!seoul.test(area) && str(row.SUBSCRPT_AREA_CODE_NM) !== '서울' &&
+      !regions.some(name=>name.length>=2 && area.split(/\s+/).includes(name))) return null;
   const number = str(row.HOUSE_MANAGE_NO);
   const announcement = str(row.PBLANC_NO);
   const name = str(row.HOUSE_NM);
@@ -99,15 +100,15 @@ export function applyNotice(row, source) {
     url: officialLink(row.PBLANC_URL, 'applyhome.co.kr'), units: [] };
 }
 
-export async function collectApply(source, since) {
+export async function collectApply(source, since, regions=[], signal) {
   const key = credential('DATA_GO_KR_API_KEY');
   const random = source === 'random';
   const detail = random ? 'getRemndrLttotPblancDetail' : 'getAPTLttotPblancDetail';
   const model = random ? 'getRemndrLttotPblancMdl' : 'getAPTLttotPblancMdl';
   const query = (endpoint, parameters) => pages(async page => applyPage(await request(
-    applyRoot + endpoint, key, { ...parameters, page, perPage: 100 }, 'json')), 100);
+    applyRoot + endpoint, key, { ...parameters, page, perPage: 100 }, 'json', signal)), 100);
   const raw = await query(detail, { 'cond[RCRIT_PBLANC_DE::GTE]': since });
-  const notices = raw.map(row => applyNotice(row, source)).filter(Boolean);
+  const notices = raw.filter(row=>!regions.length || !seoul.test(str(row.HSSPLY_ADRES))).map(row => applyNotice(row, source, regions)).filter(Boolean);
   for (const notice of notices) {
     const [, number, announcement] = notice.id.split(':');
     const rows = await query(model, { 'cond[HOUSE_MANAGE_NO::EQ]': number, 'cond[PBLANC_NO::EQ]': announcement });
@@ -199,6 +200,20 @@ export function molitPage(xml) {
   return { rows, total };
 }
 
+export function jeonseMedian(rows) {
+  const prices=[];
+  for (const row of rows) {
+    const rent=number(xmlValue(row,'monthlyRent'));
+    const deposit=number(xmlValue(row,'deposit'));
+    const area=number(xmlValue(row,'excluUseAr'));
+    if (rent===0 && deposit>0 && area>0 && !str(xmlValue(row,'cdealDay')).replace('-','')) prices.push(deposit*10000/area);
+  }
+  if (prices.length<5) return null;
+  prices.sort((a,b)=>a-b);
+  const mid=Math.floor(prices.length/2);
+  return {count:prices.length,medianWonPerM2:Math.round((prices[mid]+prices[prices.length-1-mid])/2)};
+}
+
 export async function collectMolit(month) {
   const key = credential('MOLIT_RTMS_API_KEY');
   let records = 0;
@@ -224,5 +239,21 @@ export async function collectMolit(month) {
         medianWonPerM2:Math.round((prices[mid]+prices[prices.length-1-mid])/2)};
     }
   }
-  return { records, seoulRecords: validTrades, month, districtPrices };
+  const jeonse={};
+  let rentStatus='unconfigured';
+  if (process.env.MOLIT_RENT_API_KEY) {
+    try {
+      const rentKey=credential('MOLIT_RENT_API_KEY');
+      const url='https://apis.data.go.kr/1613000/RTMSDataSvcAptRent/getRTMSDataSvcAptRent';
+      for (const [i,district] of districts.entries()) {
+        const rows=await pages(async page=>molitPage(await request(url,rentKey,
+          {LAWD_CD:district,DEAL_YMD:month,pageNo:page,numOfRows:1000},'xml')),1000);
+        const median=jeonseMedian(rows);
+        if (median) jeonse[names[i]+'구']=median;
+      }
+      rentStatus='ready';
+    } catch {rentStatus='failed';}
+  }
+  return { records, seoulRecords: validTrades, month, districtPrices, rentStatus,
+    jeonse:rentStatus==='ready'?jeonse:{} };
 }
