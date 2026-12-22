@@ -24,7 +24,7 @@ async function dashboard(data) {
 }
 function poll() {
   clearTimeout(pollTimer);
-  if (account?.worker && account.oauth?.state==='syncing') {
+  if (api!==viaPopup && account?.worker && account.oauth?.state==='syncing') {
     pollTimer=setTimeout(()=>{
       if (root.open && !document.hidden && !busy) command({action:'list'});
       else if (root.open) poll();
@@ -44,7 +44,11 @@ function forget() {
   render();
 }
 async function checkCloud(interactive=false,deadline=0) {
-  if (!integrated || checking || api===dashboard) return;
+  if (!integrated || api===dashboard || api===viaPopup) return;
+  if (checking) {
+    if (deadline>Date.now()) pairTimer=setTimeout(()=>checkCloud(true,deadline),1500);
+    return;
+  }
   checking=true;
   const previous=api;
   try {
@@ -67,25 +71,82 @@ async function checkCloud(interactive=false,deadline=0) {
     if (interactive) status.textContent='연동 서버에 연결할 수 없습니다. 사이트 쿠키 허용 여부를 확인하세요.';
   } finally { checking=false; }
 }
-function beginCloud() {
-  clearTimeout(pairTimer);
-  linkWindow=window.open(cloudHost+'/connect','_blank','popup,width=540,height=720');
-  if (!linkWindow) { status.textContent='브라우저에서 로그인 팝업을 허용하세요.';return; }
-  status.textContent='기존 동의 확인 중 · 필요 시 공식 로그인 화면이 열립니다.';
+function popupRequest(command) {
+  return new Promise((resolve,reject)=>{
+    const popup=window.open(cloudHost+'/connect','_blank','popup,width=540,height=720');
+    if (!popup) return reject(Error('blocked'));
+    linkWindow=popup;
+    const {port1,port2}=new MessageChannel();
+    const timer=setTimeout(()=>finish(null,Error('timeout')),50000);
+    let closed=false;
+    function finish(value,error,login=false) {
+      if (closed) return;
+      closed=true;
+      clearTimeout(timer);
+      removeEventListener('message',ready);
+      if (linkWindow===popup) linkWindow=null;
+      if (!login) {
+        port1.postMessage('received');
+        popup.close();
+      }
+      port1.close();
+      if (error) reject(error);
+      else resolve(value);
+    }
+    async function ready(event) {
+      if (event.origin!==cloudHost || event.source!==popup || event.data!=='hina-ready') return;
+      removeEventListener('message',ready);
+      try {
+        const request=command?{command}:await dashboard({action:'begin'}).catch(()=>null)
+          ?? {command:{action:'list'}};
+        if (!closed && request) popup.postMessage(request,cloudHost,[port2]);
+        else finish(null,Error('connection'));
+      } catch { finish(null,Error('connection')); }
+    }
+    port1.onmessage=async ({data})=>{
+      if (data.login) return finish({login:true},null,true);
+      if (data.error) return finish(null,Error('connection'));
+      if (data.linked) {
+        const result=await dashboard({action:'list'}).catch(()=>null);
+        if (result) return finish({result,source:dashboard});
+        port1.postMessage('list');
+      } else if ('result' in data) {
+        finish({result:data.result,source:viaPopup});
+      }
+    };
+    addEventListener('message',ready);
+  });
 }
-if (integrated) addEventListener('message',async event=>{
-  if (event.origin!==cloudHost || !linkWindow || event.source!==linkWindow || event.data!=='hina-ready') return;
-  const popup=linkWindow;
-  linkWindow=null;
+async function viaPopup(data) {
+  return (await popupRequest(data)).result;
+}
+async function beginCloud() {
+  if (linkWindow && !linkWindow.closed) return linkWindow.focus();
+  clearTimeout(pairTimer);
+  status.textContent='기존 동의와 캐릭터 목록 확인 중';
+  const before=api;
   try {
-    const {pair}=await dashboard({action:'begin'});
-    popup.postMessage({pair},cloudHost);
-    pairTimer=setTimeout(()=>checkCloud(true,Date.now()+600000),1800);
-  } catch {
-    popup.close();
-    status.textContent='계정 연결을 시작하지 못했습니다.';
+    const {result,source,login}=await popupRequest();
+    if (before!==api || !root.open) return;
+    if (login) {
+      status.textContent='공식 로그인 후 목록이 표시되지 않으면 계정 연결을 다시 눌러 주세요.';
+      pairTimer=setTimeout(()=>checkCloud(true,Date.now()+120000),2000);
+      return;
+    }
+    if (!result) throw Error('expired');
+    api=source;
+    busy=false;
+    account=result;
+    selected=result.main??first;
+    status.textContent='';
+    controls();
+    render();
+    poll();
+  } catch (e) {
+    status.textContent=e.message==='blocked'?'브라우저에서 히나 로그인 팝업을 허용하세요.':
+      '캐릭터 목록을 확인하지 못했습니다. 계정 연결을 다시 시도하세요.';
   }
-});
+}
 let crafts = {};
 try {crafts=JSON.parse(localStorage.getItem('forever-crafts') || '{}') ?? {};} catch {}
 function el(tag,text,cls) {
@@ -140,6 +201,7 @@ function controls() {
       unverified:'계정 목록 확인 실패',empty:'목록 없음',expired:'인증 만료'};
     access.append(el('strong','Battle.net · '+(labels[o.state]??'상태 확인 중')+
       (o.http?' · HTTP '+o.http:'')+' · 상세 '+(o.verified??0)+'/'+(o.total??0)+'명'),actions);
+    if (api===viaPopup) access.append(el('p','브라우저의 연결 창을 통해 조회합니다. 최신 목록은 연동 상태 확인을 누르세요.','muted'));
     if (o.at) access.append(el('p','마지막 수집 '+date(o.at),'muted'));
     const grid=el('div',null,'account-roster');
     for (const item of account.summaries??[]) {
@@ -216,7 +278,7 @@ async function command(data) {
   try {
     const result=await active(data);
     if (api!==active) return;
-    if (active===dashboard && (!result || data.action==='unlink')) {
+    if ((active===dashboard || active===viaPopup) && (!result || data.action==='unlink')) {
       forget();
       status.textContent=result?'계정 연동을 해제했습니다.':'연동이 만료되었습니다. 다시 로그인하세요.';
       return;
@@ -231,14 +293,15 @@ async function command(data) {
     controls();
     render();
   } catch {
-    if (api===active) status.textContent='요청 실패 · 캐릭터 이름, 중복 등록 또는 서버 상태를 확인하세요. 기존 기록은 유지됩니다.';
+    if (api===active) status.textContent=active===viaPopup?'캐릭터 조회 실패 · 브라우저의 팝업 허용과 로그인 상태를 확인하세요.':
+      '요청 실패 · 캐릭터 이름, 중복 등록 또는 서버 상태를 확인하세요. 기존 기록은 유지됩니다.';
   } finally { if (api===active) busy=false; }
 }
 
 async function reload(manual=false) {
   if (!root.open) return;
   if (!api && integrated) await checkCloud();
-  if (api) await command(manual && account?.configured ? {action:'refresh',name:selected} : {action:'list'});
+  if (api && api!==viaPopup) await command(manual && account?.configured ? {action:'refresh',name:selected} : {action:'list'});
   if (root.dataset.private) return;
   try {
     const res=await fetch(new URL('games/wow-profile.json',appRoot(import.meta.url)),

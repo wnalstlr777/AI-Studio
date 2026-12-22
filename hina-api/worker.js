@@ -269,6 +269,13 @@ async function route(req,env) {
   }
   if (req.method!=='POST' || req.headers.get('Origin')!==origin)
     return message(403,'로그인 요청 출처를 확인하지 못했습니다. 기본 브라우저에서 히나 첫 화면을 새로고침한 뒤 다시 시도하세요.');
+  if (p==='/resume') {
+    if (!session || !await session.grant()) return json({},401);
+    const {pair}=await req.json();
+    if (typeof pair!=='string' || !/^[a-f0-9-]{72}$/.test(pair)) return json({},400);
+    if (!await privateObject(env,'pair:'+pair).pairTo(key)) return json({},409);
+    return json({linked:true});
+  }
   if (p==='/login' || p==='/connect') {
     let pair='';
     if (p==='/connect') {
@@ -292,7 +299,12 @@ async function route(req,env) {
   if (+req.headers.get('Content-Length')>1024) return json({},413);
   const body=await req.text();
   if (body.length>1024) return json({},413);
-  const result=await session.command(JSON.parse(body));
+  const command=JSON.parse(body);
+  if (command.action==='unlink') {
+    await session.close();
+    return Response.json({},{headers:{...headers,'Set-Cookie':cookie+'=; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'}});
+  }
+  const result=await session.command(command);
   return result?json({...result,worker:true}):json({},401);
 }
 export default {async fetch(req,env) {

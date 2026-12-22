@@ -57,7 +57,11 @@ test('private login, verified roster, KST history, replay and logout',async t=>{
   assert.equal((await panel('list',panelKey)).status,401);
   const link=()=>mf.dispatchFetch(origin+'/connect',{method:'POST',redirect:'manual',
     headers:{origin,cookie:session,'content-type':'application/x-www-form-urlencoded'},body:'pair='+pair});
-  assert.equal((await link()).status,303);
+  const resume=secret=>mf.dispatchFetch(origin+'/resume',{method:'POST',headers:{origin,cookie:secret,
+    'content-type':'application/json'},body:JSON.stringify({pair})});
+  assert.equal((await resume('')).status,401);
+  assert.deepEqual(await (await resume(session)).json(),{linked:true});
+  assert.equal((await resume(session)).status,409);
   assert.equal((await link()).status,400);
   assert.equal((await panel('list',panelKey,'https://other.example')).status,403);
   const response=await panel('list',panelKey);

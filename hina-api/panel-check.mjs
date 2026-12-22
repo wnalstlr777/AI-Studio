@@ -28,11 +28,16 @@ try {
         connected=req.postData()==='pair='+'a'.repeat(72);
         return r.fulfill({body:'ok'});
       }
-      if (path!=='/dashboard') return r.fulfill({body:''});
+      if (path==='/resume') {
+        connected=req.postDataJSON().pair==='a'.repeat(72);
+        return r.fulfill({json:{linked:connected}});
+      }
+      if (path!=='/dashboard' && path!=='/characters') return r.fulfill({body:''});
       const headers={'Access-Control-Allow-Origin':site,'Access-Control-Allow-Credentials':'true','Access-Control-Allow-Headers':'Content-Type'};
       if (req.method()==='OPTIONS') return r.fulfill({status:204,headers});
       const action=req.postDataJSON().action;
       if (action==='begin') return r.fulfill({headers,json:{pair:'a'.repeat(72)}});
+      if (width===320 && path==='/dashboard') return r.fulfill({status:401,headers,json:{}});
       if (action==='unlink') {connected=false;return r.fulfill({headers,json:{}});}
       if (!connected) return r.fulfill({status:401,headers,json:{}});
       if (action==='sync') updated=true;
@@ -46,6 +51,8 @@ try {
     const click=name=>page.getByRole('button',{name,exact:true}).click();
     await click('Battle.net 계정 연결');
     await page.getByText(/상세 0\/7명/).waitFor();
+    if (width===320) await page.getByText(/브라우저의 연결 창/).waitFor();
+    else assert.equal(await page.getByText(/브라우저의 연결 창/).count(),0);
     assert.equal(await page.locator('.account-roster button').count(),7);
     await click('계정 동기화');
     await page.getByText(/상세 7\/7명/).waitFor();
