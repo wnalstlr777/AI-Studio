@@ -1,0 +1,63 @@
+import {client} from './battle-net.mjs';
+
+export const publicName = '잠만 요';
+export function cleanName(value) {
+  if (typeof value !== 'string') throw Error('name');
+  const name = value.normalize('NFC').trim().replace(/[ -]+/g,' ');
+  if (!/^[가-힣a-zA-Z]+(?: [가-힣a-zA-Z]+)*$/.test(name) || name.length > 36) throw Error('name');
+  return name.toLowerCase();
+}
+const number = n => Number.isFinite(n) ? n : null;
+const label = s => typeof s === 'string' ? s.slice(0,160) : null;
+const day = at => Math.floor((Date.parse(at)+32400000)/86400000);
+const stats = ['health','power','strength','agility','intellect','stamina','armor','spirit','speed','mastery','melee_crit','melee_haste','versatility'];
+
+export async function collectProfile(input, request, now = new Date()) {
+  const name = cleanName(input);
+  request ??= await client();
+  const path = '/profile/wow/character/'+encodeURIComponent(name.replaceAll(' ','-'));
+  const read = async suffix => (await request(path+suffix,'profile','ko_KR')).json();
+  const info = await read('');
+  const self = URL.parse(info._links?.self?.href);
+  if (self?.origin !== 'https://kr.api.blizzard.com' ||
+      decodeURIComponent(self.pathname).toLowerCase() !== decodeURIComponent(path) ||
+      !Number.isInteger(info.level) || !info.character_class?.name) throw Error('profile');
+  const [gear,attributes,specs,skills] = await Promise.all(
+    ['/equipment','/statistics','/specializations','/professions'].map(read));
+  for (const part of [gear,attributes,specs,skills]) {
+    if (!part?.character || (info.id && part.character.id && part.character.id !== info.id)) throw Error('identity');
+  }
+  const equipment = (gear.equipped_items ?? []).map(i => ({
+    slot:i.slot.type, label:label(i.slot.name), item:i.item.id, name:label(i.name),
+    level:number(i.level?.value), enchants:(i.enchantments ?? []).map(e =>
+      ({key:e.enchantment_id, text:label(e.display_string)}))
+  }));
+  const values = Object.fromEntries(stats.map(k => [k,number(attributes[k]?.effective ?? attributes[k])])
+    .filter(([,v]) => v != null));
+  if (!Object.keys(values).length) throw Error('statistics');
+  const groups = (specs.specialization_groups ?? []).map(g => ({
+    active:g.is_active === true,
+    specs:(g.specializations ?? []).map(s => ({
+      name:label(s.specialization_name ?? s.specialization?.name), points:number(s.spent_points),
+      talents:(s.talents ?? []).map(t => ({name:label(t.talent?.name ?? t.spell_tooltip?.spell?.name),rank:number(t.talent_rank)}))
+    }))
+  }));
+  const professions = [...(skills.primaries ?? []),...(skills.secondaries ?? [])].flatMap(p =>
+    (p.tiers?.length ? p.tiers : [{}]).map(t => ({
+      name:label(p.profession.name),tier:label(t.tier?.name),rank:number(t.skill_points),max:number(t.max_skill_points),
+      recipes:Array.isArray(t.known_recipes) ? t.known_recipes.map(r=>label(r.name)).filter(Boolean) : null
+    })));
+  const average = number(info.equipped_item_level) ?? (equipment.length && equipment.every(i=>i.level>0)
+    ? Math.round(equipment.reduce((n,i)=>n+i.level,0)*10/equipment.length)/10 : null);
+  return {name,at:now.toISOString(),level:info.level,job:label(info.character_class.name),
+    average,equipment,stats:values,groups,professions};
+}
+
+// Only today's entry needs recipe lists and full talent details.
+export function record(previous, snapshot) {
+  const today = day(snapshot.at);
+  if (previous && (previous.name !== snapshot.name || previous.days.at(-1)?.at > snapshot.at)) throw Error('history');
+  const days = (previous?.days ?? []).filter(d => day(d.at)<today && day(d.at)>=today-90)
+    .map(({groups,professions,...d}) => ({...d,professions:professions.map(({recipes,...p})=>p)}));
+  return {name:snapshot.name,days:[...days,snapshot]};
+}
