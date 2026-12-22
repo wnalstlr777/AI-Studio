@@ -33,3 +33,7 @@ jobs:
           ./node_modules/.bin/wrangler deploy --name hina-api --keep-vars
       - name: Verify live login without following redirects
         run: node hina-api/verify.mjs
+      - name: Check login form from the deployed document in Chromium
+        run: |
+          npm install --no-audit --no-fund --package-lock=false
+          DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" node hina-api/login-check.mjs

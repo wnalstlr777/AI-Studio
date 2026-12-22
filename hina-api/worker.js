@@ -144,6 +144,10 @@ export class PrivateRoster extends DurableObject {
   }
 }
 
+function message(status,text) {
+  return new Response(text,{status,headers:{...headers,'Content-Type':'text/plain; charset=utf-8'}});
+}
+
 async function route(req,env) {
   const url=new URL(req.url);
   const p=url.pathname;
@@ -155,17 +159,21 @@ async function route(req,env) {
     const asset=await env.ASSETS.fetch(url);
     const result=new Response(asset.body,asset);
     for (const [k,v] of Object.entries(headers)) result.headers.set(k,v);
+    // A no-referrer document sends Origin: null on a form POST. Keep the
+    // origin for our own forms only, never for cross-site authorization.
+    if (p==='/') result.headers.set('Referrer-Policy','same-origin');
     return result;
   }
   if (req.method==='GET' && ['/games/wow-daily.json','/games/wow-bis.json'].includes(p)) {
     const feed=await fetch(pages+p,{redirect:'manual'});
     return feed.ok?new Response(feed.body,{headers:{...headers,'Content-Type':'application/json'}}):json({},503);
   }
-  if (!configured || url.origin!==origin) return json({},503);
+  if (!configured || url.origin!==origin) return message(503,'서버 설정을 확인해 주세요.');
   const key=req.headers.get('Cookie')?.match(/(?:^|; *)__Host-hina=([a-f0-9-]{72})(?:;|$)/)?.[1];
   const session=key && privateObject(env,'session:'+key);
   if (req.method==='GET' && p===callback) {
-    if (!session || !await session.consume(url.searchParams.get('state'))) return json({},400);
+    if (!session || !await session.consume(url.searchParams.get('state')))
+      return message(400,'로그인 요청이 만료됐거나 쿠키를 확인하지 못했습니다. 같은 브라우저에서 히나 첫 화면으로 돌아가 다시 로그인하세요.');
     const code=url.searchParams.get('code');
     if (!code || url.searchParams.has('error')) return redirect('/?auth=denied');
     try {
@@ -175,7 +183,8 @@ async function route(req,env) {
       return redirect('/',next,Math.floor(grant.expires_in));
     } catch { return redirect('/?auth=error'); }
   }
-  if (req.method!=='POST' || req.headers.get('Origin')!==origin) return json({},403);
+  if (req.method!=='POST' || req.headers.get('Origin')!==origin)
+    return message(403,'로그인 요청 출처를 확인하지 못했습니다. 기본 브라우저에서 히나 첫 화면을 새로고침한 뒤 다시 시도하세요.');
   if (p==='/login') {
     if (session) await session.close();
     const next=random(),state=random();
@@ -194,5 +203,5 @@ async function route(req,env) {
   return result?json({...result,worker:true}):json({},401);
 }
 export default {async fetch(req,env) {
-  try {return await route(req,env);} catch {return json({},503);}
+  try {return await route(req,env);} catch {return message(503,'연결을 완료하지 못했습니다. 잠시 후 히나 첫 화면에서 다시 시도하세요.');}
 }};

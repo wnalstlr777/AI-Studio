@@ -14,8 +14,15 @@ try {
     await page.route('**/games/*.json',route=>route.fulfill({json:{}}));
     await page.goto('http://127.0.0.1:8796/');
     await page.getByText('Battle.net 공식 로그인').waitFor({timeout:5000});
+    let source;
+    await page.route('**/login',route=>{
+      source=route.request().headers().origin;
+      return route.fulfill({status:200,body:'test'});
+    });
+    await page.getByText('Battle.net 공식 로그인').click();
+    assert.equal(source,'http://127.0.0.1:8796');
     linked=true;
-    await page.reload();
+    await page.goto('http://127.0.0.1:8796/');
     await page.getByText('본캐 · 테스트').waitFor({timeout:5000});
     await page.getByText('BiS 장비와 파밍 가이드').click();
     await page.locator('progress').waitFor({timeout:5000});
