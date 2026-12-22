@@ -32,6 +32,21 @@ try {
     for (const title of ['장비와 능력치','특성 구성']) await box.getByText(title,{exact:true}).click();
     assert.ok(await box.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
     assert.ok((await box.innerText()).includes(report.p.job));
+    if (market.cooldown) {
+      assert.ok(market.cooldown.days.some(d=>d.houseId===market.houseId && d.observedAt===market.observedAt));
+      await page.locator('#wow-cooldowns > summary').click();
+      const trends=page.locator('#wow-trends');
+      const click=name=>trends.getByRole('button',{name,exact:true}).click();
+      for (const r of market.cooldown.rows) {
+        await click(r.name);
+        assert.ok((await trends.innerText()).includes('히나 · '));
+        assert.ok((await trends.innerText()).includes('선택 기간 시세'));
+      }
+      for (const choice of ['7일','14일','90일','30일','수익 분석','하루 환산 수익','전체 비교']) {
+        await click(choice);
+        assert.ok(await trends.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+      }
+    }
     assert.equal(errors.length,0);
     await page.close();
   }

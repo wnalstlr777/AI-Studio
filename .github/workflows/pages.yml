@@ -165,7 +165,9 @@ jobs:
           const counts = Object.entries(feed.sources).map(([name, source]) =>
             `${name} ${source.status}, Seoul ${source.seoulRecords ?? 'unverified'}`).join('; ');
           console.log(`::notice title=Published HOUSE::${feed.updatedAt}; ${uniqueNotices(feed.notices).length} notices; ${counts}`);
+          import { auditDays } from './scripts/audit-wow-days.mjs';
           const market = readMarket(JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/live-wow.json', 'utf8')));
+          if (market.cooldown && !auditDays(market)) throw Error('Published KST archive missing');
           if (market.enchant) {
             const {materials, books, candidates, pending, groups} = market.enchant;
             const prices = Object.keys(materials).filter(id=>books[id]).length;

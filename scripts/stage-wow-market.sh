@@ -14,15 +14,23 @@ trap 'rm -f -- "$previous"' EXIT
 if response=$(curl --silent --show-error --max-time 15 --max-filesize 4194304 \
     --output "$previous" --write-out '%{http_code}' \
     https://wnalstlr777.github.io/AI-Studio/games/wow-daily.json) && [[ "$response" == 200 ]]; then
+  if [[ "${HOUSE_ONLY_SCHEDULE:-false}" == true && "${retain_only:-false}" != true ]]; then
+    if node --input-type=module - "$previous" <<'JS'
+import {readFileSync} from 'node:fs';
+import {retryDaily} from './scripts/refresh-wow-market.mjs';
+import {readMarket} from './games/market-data.js';
+process.exitCode = retryDaily(readMarket(JSON.parse(readFileSync(process.argv[2],'utf8')))) ? 0 : 1;
+JS
+    then HOUSE_ONLY_SCHEDULE=false; fi
+  fi
   if [[ "${retain_only:-false}" != true && "${HOUSE_ONLY_SCHEDULE:-false}" != true ]] &&
       node scripts/refresh-wow-market.mjs "$destination" "$previous"; then
     exit 0
   fi
   if node --input-type=module - "$previous" "$destination" "${HOUSE_ONLY_SCHEDULE:-false}" <<'JS'
 import { readFileSync, writeFileSync } from 'node:fs';
-import { readMarket } from './games/market-data.js';
-const summary = readMarket(JSON.parse(readFileSync(process.argv[2], 'utf8')));
-if (process.argv[4] !== 'true' && summary.cooldown) summary.cooldown.delayed = true;
+import { retainedMarket } from './scripts/refresh-wow-market.mjs';
+const summary = retainedMarket(JSON.parse(readFileSync(process.argv[2], 'utf8')),process.argv[4] !== 'true');
 writeFileSync(process.argv[3], JSON.stringify(summary) + '\n');
 JS
   then

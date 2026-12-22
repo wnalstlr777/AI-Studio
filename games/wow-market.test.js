@@ -152,3 +152,42 @@ test('first upgrade preserves even expired days, subsequent refreshes are idempo
   assert.deepEqual(archive.history,[next]);
   assert.deepEqual(updateCooldownArchive(archive,next),archive);
 });
+
+test('cache hits and fallback deployments persist daily data without fabricating a day',async()=>{
+  const {retainedMarket,retryDaily}=await import('../scripts/refresh-wow-market.mjs');
+  const observedAt='2026-12-22T02:00:00.000Z';
+  const rows=priceCooldowns(new Map([[14342,[{price:300,quantity:1}]]]),500);
+  const history=[{observedAt,houseId:113,feeBps:500,rows}];
+  const old={game:'wow-forever',region:'kr',faction:'horde',schemaVersion:1,observedAt,
+    houseId:113,status:'ready',picks:[],feeBps:500,cooldown:{model:1,feeBps:500,rows,history}};
+  const first=retainedMarket(old);
+  assert.equal(first.cooldown.days.length,1);
+  assert.equal(first.cooldown.days[0].rows.find(r=>r.id===14342).sale,300);
+  assert.deepEqual(retainedMarket(first),first);
+  assert.deepEqual(retainedMarket({...old,cooldown:{...old.cooldown,history:[]}}).cooldown.days,first.cooldown.days);
+  assert.equal(first.cooldown.days[0].count,1);
+  const fallback=retainedMarket(first,true);
+  assert.equal(fallback.cooldown.delayed,true);
+  assert.deepEqual(fallback.cooldown.days,first.cooldown.days);
+  assert.equal(retryDaily(first,new Date('2026-12-22T03:17Z')),false);
+  assert.equal(retryDaily(first,new Date('2026-12-22T21:17Z')),false);
+  assert.equal(retryDaily(first,new Date('2026-12-23T03:17Z')),true);
+});
+
+test('90 daily snapshots survive the raw window and support both moving averages',async()=>{
+  const {updateCooldownArchive,retainedMarket}=await import('../scripts/refresh-wow-market.mjs');
+  let archive;
+  for (let day=1;day<=90;day++) {
+    const observedAt=new Date(Date.UTC(2026,0,day)).toISOString();
+    const rows=priceCooldowns(new Map([[14342,[{price:day,quantity:1}]]]),500);
+    archive=updateCooldownArchive(archive,{houseId:113,observedAt,feeBps:500,rows});
+  }
+  const {rows,observedAt}=archive.history.at(-1);
+  const saved=retainedMarket({game:'wow-forever',region:'kr',faction:'horde',schemaVersion:1,observedAt,
+    houseId:113,status:'ready',picks:[],feeBps:500,cooldown:{model:1,feeBps:500,rows,...archive}});
+  assert.equal(saved.cooldown.days.length,90);
+  assert.equal(saved.cooldown.history.length,30);
+  const points=timeline(saved).get(14342);
+  assert.equal(average(points,kstDay(observedAt),'sale',7),87);
+  assert.equal(average(points,kstDay(observedAt),'sale',30),75.5);
+});

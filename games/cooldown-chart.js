@@ -220,6 +220,12 @@ export function renderTrends(market) {
     const points = series.get(row.id);
     const sources = state.mode === 3 ? [...series.values()] : [points];
     const start = state.period ? end-state.period+1 : Math.min(end,...sources.flatMap(s => [...s.keys()]));
+    if (state.mode !== 3) {
+      const observed = [...points].filter(([d,p])=>d>=start && d<=end && p.sale!=null).length;
+      const pending = [7,30].filter(n=>average(points,end,'sale',n)==null);
+      parent.append(el('p','선택 기간 시세 '+observed+'일 수집'+
+        (state.mode===0 && pending.length ? ' · '+pending.join('일·')+'일 이동평균은 연속 관측 후 표시' : ''),'muted'));
+    }
     const current = key => day => points.get(day)?.[key];
     const ma = (key,n) => day => average(points,day,key,n);
     const lines = [

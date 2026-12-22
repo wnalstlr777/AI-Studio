@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { aggregateDays } from '../games/cooldown-trends.js';
+import { aggregateDays, kstDay } from '../games/cooldown-trends.js';
 import { collect } from '../games/forever/collect.js';
 import { readMarket, farmItems, marketFeedLimit } from '../games/market-data.js';
 import { cooldownRecipes, cooldownModel, defaultCooldownFeeBps } from '../games/wow-cooldowns.js';
@@ -156,6 +156,27 @@ export function appendCooldownHistory(history, snapshot) {
   return [...entries.values()].sort((a, b) => a.observedAt.localeCompare(b.observedAt)).slice(-30);
 }
 
+// Cached, HOUSE-only and failed refreshes must migrate legacy data too.
+export function retainedMarket(input, delayed = false) {
+  const market = readMarket(input);
+  const c = market.cooldown;
+  if (!c) return market;
+  // A legacy feed can contain a current quote without an accompanying raw row.
+  // aggregateDays deduplicates by house and timestamp, including richer current fees.
+  const current = {houseId:market.houseId, observedAt:market.observedAt, rows:c.rows};
+  const days = aggregateDays([...c.history,current], c.days);
+  const result = readMarket({...market, cooldown:{...c,days,...(delayed ? {delayed:true} : {})}});
+  if (Buffer.byteLength(JSON.stringify(result)) >= marketFeedLimit) throw Error('Market snapshot too large');
+  return result;
+}
+
+export function retryDaily(market, now = new Date()) {
+  // Only use the noon/evening HOUSE runs if the morning collection was missed.
+  const today = kstDay(now.toISOString());
+  const noon = today * 86400000 + 3 * hours;
+  return now.getTime() >= noon && (!market.cooldown || kstDay(market.observedAt) < today);
+}
+
 export function updateCooldownArchive(previous, snapshot) {
   const raw = previous?.history ?? [];
   // Aggregate before applying the 30-observation cap, including on the first upgrade.
@@ -228,7 +249,7 @@ async function refresh(destination, previousFile) {
         previous.cooldown?.model === cooldownModel && configured.every(r => previous.cooldown.rows.some(p => p.id === r.id && p.hours === r.hours)) &&
         previous.cooldown.feeBps === feeBps && !previous.cooldown.delayed &&
         Date.now() - Date.parse(previous.observedAt) < interval * hours) {
-      await writeFile(destination, JSON.stringify(previous) + '\n');
+      await writeFile(destination, JSON.stringify(retainedMarket(previous)) + '\n');
       return;
     }
   }
