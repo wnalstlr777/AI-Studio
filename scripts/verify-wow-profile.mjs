@@ -9,6 +9,12 @@ import {economy} from '../games/character-analysis.js';
 import {client} from './battle-net.mjs';
 
 const request = await client();
+// App-only control. Never consume or publish an account response here.
+const control = await request('/profile/user/wow','profile','ko_KR').then(async response=>{
+  await response.body?.cancel();
+  return response.status;
+},error=>/^Blizzard HTTP (\d{3}) /.exec(error.message)?.[1] ?? 'unavailable');
+console.log('::notice title=Account control::profile-forever-kr · client_credentials · HTTP '+control);
 const codes = [];
 const p = await collectProfile(publicName,async (...args)=>{
   const response = await request(...args);
