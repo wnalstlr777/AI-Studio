@@ -12,14 +12,14 @@ const label = s => typeof s === 'string' ? s.slice(0,160) : null;
 const day = at => Math.floor((Date.parse(at)+32400000)/86400000);
 const stats = ['health','power','strength','agility','intellect','stamina','armor','spirit','speed','mastery','melee_crit','melee_haste','versatility','defense','dodge','parry','block','melee_hit','expertise','spell_power','attack_power'];
 
-export async function collectProfile(input, request, now = new Date()) {
+export async function collectProfile(input, request, now = new Date(), expectedId) {
   const name = cleanName(input);
   request ??= await client();
   const path = '/profile/wow/character/'+encodeURIComponent(name.replaceAll(' ','-'));
   const read = async suffix => (await request(path+suffix,'profile','ko_KR')).json();
   const info = await read('');
   const self = URL.parse(info._links?.self?.href);
-  if (self?.origin !== 'https://kr.api.blizzard.com' ||
+  if ((expectedId!=null && info.id!==expectedId) || self?.origin !== 'https://kr.api.blizzard.com' ||
       decodeURIComponent(self.pathname).toLowerCase() !== decodeURIComponent(path) ||
       !Number.isInteger(info.level) || !info.character_class?.name) throw Error('profile');
   const [gear,attributes,specs,skills] = await Promise.all(
@@ -52,14 +52,14 @@ export async function collectProfile(input, request, now = new Date()) {
     })));
   const average = number(info.equipped_item_level) ?? (equipment.length && equipment.every(i=>i.level>0)
     ? Math.round(equipment.reduce((n,i)=>n+i.level,0)*10/equipment.length)/10 : null);
-  return {name,faction:info.faction?.type,at:now.toISOString(),level:info.level,job:label(info.character_class.name),
+  return {name,race:label(info.race?.name),faction:info.faction?.type,at:now.toISOString(),level:info.level,job:label(info.character_class.name),
     average,equipment,stats:values,groups,professions};
 }
 
 // Only today's entry needs recipe lists and full talent details.
 export function record(previous, snapshot) {
   const today = day(snapshot.at);
-  if (previous && (previous.name !== snapshot.name || previous.days.at(-1)?.at > snapshot.at)) throw Error('history');
+  if (previous && (previous.name !== snapshot.name || previous.days?.at(-1)?.at > snapshot.at)) throw Error('history');
   const days = (previous?.days ?? []).filter(d => day(d.at)<today && day(d.at)>=today-90)
     .map(({groups,professions,...d}) => ({...d,professions:professions.map(({recipes,...p})=>p)}));
   return {name:snapshot.name,days:[...days,snapshot]};

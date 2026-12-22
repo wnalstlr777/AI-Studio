@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>내 캐릭터 · 히나</title><link rel="stylesheet" href="/games/wow-panel.css">
+<link rel="stylesheet" href="/account.css"></head>
+<body><main><a href="https://wnalstlr777.github.io/AI-Studio/#wow-characters">GAME으로 돌아가기</a>
+<h1>내 캐릭터</h1>
+<p>와우포에버 · 한국</p>
+<section><p role="status" id="connection">연동 상태를 확인하고 있습니다.</p>
+<form method="post" action="/login" hidden><p>Battle.net에서 wow.profile 접근에 동의하면 계정의 한국 포에버 캐릭터를 확인하고 성장 기록을 비공개로 저장합니다.</p>
+<button>Battle.net 공식 로그인</button></form>
+<form method="post" action="/unlink" hidden><button>계정 연동 해제</button>
+<p>이 브라우저의 자동 수집을 중단합니다. 기존 성장 기록은 유지됩니다.</p></form>
+<a href="https://wnalstlr777.github.io/AI-Studio/#wow-characters">이름으로 등록하기</a></section>
+<details id="wow-characters" data-private="true" hidden><summary>캐릭터 성장 · BiS · 제작 수익</summary>
+<div id="roster"><div id="roster-access"></div><div id="roster-status" role="status"></div><div id="roster-view"></div></div></details>
+</main><script type="module" src="/account.js"></script></body></html>

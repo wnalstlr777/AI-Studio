@@ -15,26 +15,31 @@ export function characterStore(db, collect=collectProfile) {
     s.main = main;
     write(s);
   }
-  async function update(name) {
+  async function update(name,link) {
     if (pending.has(name)) throw Error('busy');
     pending.add(name);
     const prior = read(name);
     try {
-      const snapshot = await collect(name);
+      const snapshot = await collect(name,link?.request,new Date(),link?.uid);
+      if (link && !link.active()) throw Error('disconnected');
       const current = read(name);
       const next = record(current,snapshot);
+      if (current?.automatic || (link && !current?.days && name!==publicName)) next.automatic=true;
       if (current?.crafts) next.crafts = current.crafts;
       if (name===publicName) next.main = main;
       write(next);
     } catch {
-      if (prior) write({...read(name),failedAt:new Date().toISOString()});
+      if (prior && (!link || link.active())) write({...read(name),failedAt:new Date().toISOString()});
       throw Error('profile unavailable');
     } finally { pending.delete(name); }
   }
   return {
+    importCharacter(name,uid,request,active) {
+      return update(name,{uid,request,active});
+    },
     async tick() {
       for (const p of list()) {
-        if (!p.days || pending.has(p.name)) continue;
+        if (p.automatic || !p.days || pending.has(p.name)) continue;
         const age = Date.now()-Date.parse(p.failedAt ?? p.days.at(-1).at);
         if (age > (p.failedAt ? 3600000 : 6*3600000)) await update(p.name).catch(()=>{});
       }

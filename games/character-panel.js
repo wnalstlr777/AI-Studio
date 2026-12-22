@@ -11,7 +11,7 @@ const view = document.querySelector('#roster-view');
 const first = '잠만 요';
 const date = at => new Date(at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'})+' KST';
 let feed,market,api,account,selected=first,dispose,period=30,metric='레벨',busy=false;
-let disposeBis;
+let disposeBis,readiness;
 let crafts = {};
 try {crafts=JSON.parse(localStorage.getItem('forever-crafts') || '{}') ?? {};} catch {}
 function el(tag,text,cls) {
@@ -57,10 +57,24 @@ function cards(box,entries) {
 function controls() {
   access.replaceChildren();
   const refresh=button(account?.configured?'캐릭터 갱신':'공개 기록 새로고침',()=>reload(true));
+  if (account?.worker) {
+    access.append(bar(button('계정 동기화',()=>command({action:'sync'})),button('연동 상태 확인',()=>command({action:'list'}))));
+    return;
+  }
   if (!api) {
+    const cloud=el('a','Battle.net 계정 연동','btn');
+    cloud.href='https://hina-api.wnalstlr777.workers.dev/';
+    cloud.rel='noopener noreferrer';
+    cloud.target='_blank';
+    cloud.hidden=true;
+    if (root.open && !root.dataset.private) {
+      readiness??=fetch(cloud.href+'health',{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(6000)})
+        .then(r=>r.ok?r.json():null).then(r=>r?.service==='hina-api' && r.configured).catch(()=>false);
+      readiness.then(ok=>{if(ok) cloud.hidden=false;});
+    }
     const link=el('a','AI BRAIN 연결','btn');
     link.href='#brain';
-    access.append(bar(refresh,link),el('p','공개 전정실 기록은 자동 갱신됩니다. 추가 캐릭터는 개인 서버에 연결해 등록하세요.','muted'));
+    access.append(bar(refresh,cloud,link),el('p','공개 전정실 기록은 자동 갱신됩니다. 추가 캐릭터는 개인 서버에 연결해 등록하세요.','muted'));
   } else if (account?.configured) {
     const input=el('input');
     input.placeholder='캐릭터 이름';
@@ -72,6 +86,33 @@ function controls() {
     form.append(input,el('button','등록','btn'),refresh);
     form.onsubmit=e=>{e.preventDefault();command({action:'register',name:input.value});};
     access.append(form);
+    const o=account.oauth;
+    if (!o) {
+      access.append(el('p','계정 연동은 개인 서버의 Battle.net 콜백 설정이 필요합니다. 이름 등록은 계속 사용할 수 있습니다.','muted'));
+      return;
+    }
+    const labels={offline:'미연동',pending:'공식 로그인 후 연동 상태를 확인하세요.',syncing:'목록과 캐릭터 확인 중',
+      linked:'동기화 완료',partial:'일부 캐릭터 확인 대기',expired:'인증 만료 · 다시 연동하세요.',
+      denied:'동의 또는 접근 권한 확인 필요',retry:'수집 지연 · 재시도 대기',
+      unverified:'한국 포에버 목록 검증 불가 · 이름 등록 유지',empty:'반환된 캐릭터 없음 · 이름 등록 유지'};
+    const actions=bar();
+    const connected=['linked','partial','retry','syncing'].includes(o.state);
+    access.append(el('p','Battle.net · '+labels[o.state]+(o.http?' · HTTP '+o.http:'')+
+      (o.total?' · 확인 '+o.verified+'/'+o.total+'명':'')+(o.at?' · '+date(o.at):''),'muted'),actions);
+    if (account.login && o.state==='pending') {
+      const url=new URL(account.login);
+      if (url.protocol==='https:' && url.pathname==='/oauth/battle-net/start') {
+        const login=el('a','공식 로그인','btn');
+        login.href=url.href;
+        login.target='_blank';
+        login.rel='noopener noreferrer';
+        actions.append(login);
+      }
+    } else if (!connected) actions.append(button('Battle.net 연동',()=>command({action:'link'})));
+    if (connected && o.state!=='syncing') actions.append(button('계정 동기화',()=>command({action:'sync'})));
+    actions.append(button('연동 상태 확인',()=>command({action:'list'})));
+    if (connected || o.state==='pending') actions.append(button('계정 연동 해제',()=>command({action:'unlink'})));
+    access.append(el('p','공식 로그인에서 wow.profile에 동의하면 한국 포에버 캐릭터를 개인 서버에 등록합니다. 연동 해제 후에도 저장한 기록은 유지됩니다.','muted'));
   } else access.append(refresh,el('p','개인 서버의 Battle.net 연결 상태를 확인하세요.','muted'));
 }
 
@@ -98,7 +139,9 @@ async function command(data) {
 
 async function reload(manual=false) {
   if (!root.open) return;
+  if (!api && !root.dataset.private) controls();
   if (api) await command(manual && account?.configured ? {action:'refresh',name:selected} : {action:'list'});
+  if (root.dataset.private) return;
   try {
     const res=await fetch(new URL('games/wow-profile.json',appRoot(import.meta.url)),
       {credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(15000)});
@@ -205,14 +248,14 @@ function render() {
   if (account) {
     const actions=bar();
     if (selected!==main) actions.append(button('본캐 지정',()=>command({action:'main',name:selected})));
-    if (selected!==first) actions.append(button('등록 삭제',()=>{
+    if (!account.worker && selected!==first) actions.append(button('등록 삭제',()=>{
       if (confirm('개인 서버에 저장된 이 캐릭터의 성장 이력과 제작 기록을 삭제할까요?')) command({action:'remove',name:selected});
     }));
     view.append(actions);
   }
-  view.append(el('p',(profile.failedAt?'갱신 지연 · ':'')+'마지막 갱신 '+date(p.at)+' · '+(p.name===first?'공개 전정실':'개인 서버'),'muted'));
+  view.append(el('p',(profile.failedAt?'갱신 지연 · ':'')+'마지막 갱신 '+date(p.at)+' · '+(account?.worker?'비공개 계정':p.name===first?'공개 전정실':'개인 서버'),'muted'));
   const active=p.groups.find(g=>g.active)?.specs.filter(s=>s.points>0).map(s=>s.name+' '+s.points).join(' · ');
-  cards(view,[['직업',p.job],['레벨',p.level],['활성 특성',active || '미확인'],['평균 아이템 레벨',p.average]]);
+  cards(view,[['직업',p.job],['레벨',p.level],['종족',p.race],['활성 특성',active || '미확인'],['평균 아이템 레벨',p.average]]);
   const covered=data.filter(d=>d.daily!=null);
   const total=key=>covered.length?gold(covered.reduce((n,d)=>n+d[key],0)):'산정 보류';
   const briefing=section('히나의 오늘 할 일',true);

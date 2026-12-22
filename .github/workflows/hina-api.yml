@@ -1,0 +1,35 @@
+name: Deploy hina-api
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency: hina-api-production
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: node --test brain/characters.test.js games/bis.test.js games/wow-market.test.js
+      - run: npm ci --prefix hina-api --no-audit --no-fund
+      - run: npm test --prefix hina-api
+      - name: Deploy only hina-api and preserve dashboard variables
+        working-directory: hina-api
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [[ -z "$CLOUDFLARE_ACCOUNT_ID" || -z "$CLOUDFLARE_API_TOKEN" ]]; then
+            echo '::error::Missing Cloudflare deployment credentials in repository Actions secrets'
+            exit 1
+          fi
+          ./node_modules/.bin/wrangler deploy --name hina-api --keep-vars
+      - name: Verify live login without following redirects
+        run: node hina-api/verify.mjs

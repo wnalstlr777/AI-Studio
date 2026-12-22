@@ -1,3 +1,4 @@
+import {wowAccount} from '../../brain/wow-account.js';
 import {test,expect} from '@playwright/test';
 import {randomBytes} from 'node:crypto';
 import {once} from 'node:events';
@@ -21,7 +22,9 @@ test('roster, history, private alts, crafting and lock',async({page,baseURL},inf
   const market={schemaVersion:1,game:'wow-forever',region:'kr',faction:'horde',houseId:1,
     status:'ready',observedAt:at,picks:[],feeBps:500,cooldown:{model:1,feeBps:500,rows,history:[{houseId:1,observedAt:at,feeBps:500,rows}]}};
   const characters=characterStore(db.db,async name=>({...p,name}));
-  const srv=service(db,{studio,token,origin:baseURL,characters}).listen(0,'127.0.0.1');
+  const account=wowAccount(characters,{WOW_BLIZZARD_CLIENT_ID:'test',WOW_BLIZZARD_CLIENT_SECRET:'test',
+    WOW_REDIRECT_URI:'https://private.example/oauth/battle-net/callback'});
+  const srv=service(db,{studio,token,account,origin:baseURL,characters}).listen(0,'127.0.0.1');
   await once(srv,'listening');
   try {
     await page.route('**/games/wow-profile.json',route=>route.fulfill({json:{name:p.name,days}}));
@@ -49,6 +52,13 @@ test('roster, history, private alts, crafting and lock',async({page,baseURL},inf
     await page.locator('#brain-url').fill('http://127.0.0.1:'+srv.address().port);
     await page.locator('#brain-token').fill(token);
     await page.locator('#brain-connect').click();
+    await box.getByLabel('캐릭터 이름').fill('테스트');
+    await click('Battle.net 연동');
+    await expect(box.getByRole('link',{name:'공식 로그인'})).toHaveAttribute('href',/^https:\/\/private.example\/oauth\/battle-net\/start/);
+    await box.locator('#roster-access').screenshot({path:info.outputPath('account.png')});
+    expect(await box.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBeTruthy();
+    await click('계정 연동 해제');
+    await expect(box).toContainText('미연동');
     await box.getByLabel('캐릭터 이름').fill('테스트');
     await click('등록');
     await click('본캐 지정');

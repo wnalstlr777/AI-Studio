@@ -50,3 +50,87 @@ test('invalid names and unrelated or incomplete Blizzard responses are rejected'
   for (const name of ['','../../','a?b','//example.org']) assert.throws(()=>cleanName(name));
   await assert.rejects(collectProfile('잠만 요',async()=>Response.json({level:55})));
 });
+
+import {wowAccount} from './wow-account.js';
+const config={WOW_BLIZZARD_CLIENT_ID:'test',WOW_BLIZZARD_CLIENT_SECRET:'not-a-real-key',
+  WOW_REDIRECT_URI:'https://private.example/oauth/battle-net/callback'};
+const self='https://kr.api.blizzard.com/profile/user/wow?namespace=profile-forever-kr';
+const sample={_links:{self:{href:self}},wow_accounts:[{characters:[{name:'테스트',id:12}]}]};
+const token=async(url,opts)=>{
+  assert.equal(url,'https://oauth.battle.net/token');
+  assert.equal(opts.body.get('grant_type'),'authorization_code');
+  assert.equal(opts.body.get('redirect_uri'),config.WOW_REDIRECT_URI);
+  return Response.json({access_token:'private-test-token',refresh_token:'never-store',expires_in:7200,scope:'wow.profile'});
+};
+async function visit(a,url,cookie) {
+  const res={headers:{},setHeader(k,v){this.headers[k]=v;},writeHead(code){this.code=code;},end(t){this.text=t;}};
+  const u=new URL(url);
+  await a.handle({url:u.pathname+u.search,headers:{cookie},method:'GET'},res);
+  return res;
+}
+async function consent(a) {
+  const start=a.command('link');
+  const res=await visit(a,start);
+  assert.equal(res.code,303);
+  assert.equal((await visit(a,start)).code,400);
+  const redirect=new URL(res.headers.Location);
+  assert.equal(redirect.origin,'https://oauth.battle.net');
+  assert.equal(redirect.searchParams.get('scope'),'wow.profile');
+  const cookie=res.headers['Set-Cookie'].split(';')[0];
+  const url=config.WOW_REDIRECT_URI+'?code=mock&state='+redirect.searchParams.get('state');
+  assert.equal((await visit(a,url)).code,400);
+  assert.equal((await visit(a,url+'x',cookie)).code,400);
+  assert.equal((await visit(a,url,cookie)).code,200);
+  assert.equal((await visit(a,url,cookie)).code,400);
+  await new Promise(resolve=>setImmediate(resolve));
+}
+test('authorization code is browser-bound, automatic discovery uses private storage and disconnect invalidates pending writes',async()=>{
+  const db=new DatabaseSync(':memory:');
+  let wait,release;
+  const store=characterStore(db,async(name,request,date,uid)=>{
+    assert.ok(uid);
+    if (wait) await wait;
+    return {...p,name,race:'인간'};
+  });
+  const data=structuredClone(sample);
+  const a=wowAccount(store,config,token,t=>async(path,kind,locale)=>{
+    assert.equal(t,'private-test-token');
+    assert.deepEqual([path,kind,locale],['/profile/user/wow','profile','ko_KR']);
+    return Response.json(data);
+  });
+  await consent(a);
+  assert.equal(a.status().state,'linked');
+  data.wow_accounts.push({characters:[{id:13,name:'부캐'}]});
+  await a.sync(true);
+  assert.equal(a.status().verified,2);
+  const list=()=>store.command({action:'list'});
+  assert.equal((await list()).profiles.length,2);
+  assert.doesNotMatch(JSON.stringify([a.status(),await list()]),/private-test-token|never-store/);
+  wait=new Promise(resolve=>{release=resolve;});
+  data.wow_accounts[0].characters.unshift({name:'추가',id:14});
+  const run=a.sync(true);
+  await new Promise(resolve=>setImmediate(resolve));
+  a.command('unlink');
+  release();
+  await run;
+  assert.equal(a.status().state,'offline');
+  assert.equal((await list()).profiles.length,2);
+  db.close();
+});
+test('wrong namespace, empty, denied and expired accounts cannot register characters',async()=>{
+  for (const [response,state] of [[{...sample,_links:{self:{href:self.replace('forever','classic')}}},'unverified'],
+    [{...sample,wow_accounts:[]},'empty'],[401,'expired'],[403,'denied'],[404,'denied']]) {
+    let count=0;
+    const a=wowAccount({importCharacter(){count++;}},config,token,()=>async()=>{
+      if (typeof response==='number') throw Error('Blizzard HTTP '+response+' at /profile/user/wow');
+      return Response.json(response);
+    });
+    await consent(a);
+    assert.equal(a.status().state,state);
+    assert.equal(count,0);
+  }
+  assert.equal(wowAccount({},{}),null);
+  assert.equal(wowAccount({},{...config,WOW_REDIRECT_URI:'http://bad.example/oauth/battle-net/callback'}),null);
+  await assert.rejects(collectProfile('테스트',async()=>Response.json({id:9,level:60,character_class:{name:'사제'},
+    _links:{self:{href:'https://kr.api.blizzard.com/profile/wow/character/테스트'}}}),new Date(),12),/profile/);
+});

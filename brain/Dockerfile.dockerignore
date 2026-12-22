@@ -10,3 +10,6 @@
 !house/data.js
 !scripts/
 !scripts/house-api.mjs
+!scripts/battle-net.mjs
+!scripts/wow-profile.mjs
+!scripts/wow-authorization.mjs

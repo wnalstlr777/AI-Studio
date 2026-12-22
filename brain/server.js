@@ -1,3 +1,4 @@
+import {wowAccount} from './wow-account.js';
 import {characterStore} from './characters.js';
 import { collectApply } from '../scripts/house-api.mjs';
 import { dayInKorea,shiftDay } from '../house/data.js';
@@ -22,10 +23,11 @@ function matches(value,key) {
   const a=Buffer.from(value ?? ''),b=Buffer.from('Bearer '+key);
   return a.length===b.length && timingSafeEqual(a,b);
 }
-export function service(brain,{token,hook,origin=new URL(site).origin,studio,characters=characterStore(brain.db),interval=900000}) {
+export function service(brain,{token,hook,origin=new URL(site).origin,studio,characters=characterStore(brain.db),account=wowAccount(characters),interval=900000}) {
   if (!token || token.length<32 || token===hook) throw Error('별도 32자 이상 관리 토큰 필요');
   let next;
   function tick() {
+    account?.sync().catch(()=>{});
     characters.tick().catch(()=>{});
     next=new Date(Date.now()+interval).toISOString();
     return studio?studio.tick():brain.tick();
@@ -33,6 +35,9 @@ export function service(brain,{token,hook,origin=new URL(site).origin,studio,cha
   const server=createServer(async(req,res)=>{
     const reply=(status,data={})=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});
       res.end(JSON.stringify(data));};
+    if (account && req.url.startsWith('/oauth/battle-net/')) {
+      try { return await account.handle(req,res); } catch { return reply(400); }
+    }
     if (req.headers.origin && req.headers.origin!==origin) return reply(403);
     res.setHeader('Access-Control-Allow-Origin',origin);
     res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type');
@@ -53,7 +58,13 @@ export function service(brain,{token,hook,origin=new URL(site).origin,studio,cha
         if (buf.length>24000) return reply(413);
       }
       const data=JSON.parse(buf);
-      if (req.url==='/characters') return reply(200,await characters.command(data));
+      if (req.url==='/characters') {
+        const special=['link','unlink','sync'].includes(data.action);
+        if (special && !account) return reply(409);
+        const login=special ? account.command(data.action) : undefined;
+        const roster=await characters.command(special?{action:'list'}:data);
+        return reply(200,{...roster,oauth:account?.status(),login});
+      }
       if (studio && req.url==='/studio') {
         if (data.action==='direct') studio.direct(data.instruction);
         else if (data.action==='decide') studio.decide(data);

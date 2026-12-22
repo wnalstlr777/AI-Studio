@@ -1,0 +1,198 @@
+import {DurableObject} from 'cloudflare:workers';
+import {authorizedClient} from '../scripts/battle-net.mjs';
+import {collectProfile,record,publicName} from '../scripts/wow-profile.mjs';
+import {exchangeCode,loginUrl,path,roster} from '../scripts/wow-authorization.mjs';
+
+const origin='https://hina-api.wnalstlr777.workers.dev';
+const callback='/oauth/battle-net/callback';
+const pages='https://wnalstlr777.github.io/AI-Studio';
+const cookie='__Host-hina';
+const random=()=>crypto.randomUUID()+crypto.randomUUID();
+const headers={'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer',
+  'X-Content-Type-Options':'nosniff','Cross-Origin-Opener-Policy':'same-origin',
+  'Content-Security-Policy':"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; img-src 'self' https://render.worldofwarcraft.com; style-src 'self' 'unsafe-inline'"};
+const json=(data,status=200)=>Response.json(data,{headers,status});
+const redirect=(location,key='',ttl=0)=>new Response(null,{status:303,headers:{...headers,Location:location,
+  'Set-Cookie':cookie+'='+key+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age='+ttl}});
+const privateObject=(env,key)=>env.PRIVATE.get(env.PRIVATE.idFromName(key));
+const codeOf=e=>Number(/^Blizzard HTTP (\d+) /.exec(e.message)?.[1])||undefined;
+const hour=3600000;
+
+// Session objects hold expiring grants. A separate storage object per verified
+// character ID keeps KST history available after a fresh consent.
+export class PrivateRoster extends DurableObject {
+  constructor(ctx,env) {
+    super(ctx,env);
+    this.db=ctx.storage;
+  }
+  async start(state) {
+    const until=Date.now()+600000;
+    await this.db.put('pending',{state,until});
+    await this.db.setAlarm(until);
+  }
+  async consume(state) {
+    return this.db.transaction(async txn=>{
+      const p=await txn.get('pending');
+      if (!p || p.until<Date.now() || state!==p.state) return false;
+      await txn.delete('pending');
+      return true;
+    });
+  }
+  async close() {
+    await this.db.deleteAlarm();
+    await this.db.deleteAll();
+  }
+  async open(grant) {
+    const until=Date.now()+(grant.expires_in-30)*1000;
+    await this.db.put('grant',{token:grant.access_token,until});
+    await this.db.setAlarm(until);
+    await this.discover();
+  }
+  async grant() {
+    const g=await this.db.get('grant');
+    if (g && g.until>Date.now()) return g;
+    await this.close();
+  }
+  async discover() {
+    const g=await this.grant();
+    if (!g) return;
+    let http;
+    try {
+      const response=await authorizedClient(g.token)(path,'profile','ko_KR');
+      http=response.status;
+      const data=await response.json();
+      const members=roster(data);
+      const entries=[];
+      for (const account of data.wow_accounts) {
+        if (!Number.isSafeInteger(account.id) || account.id<=0) throw Error('account');
+        const ids=new Set(account.characters.map(c=>c.id));
+        for (const [name,id] of members) if (ids.has(id)) entries.push([name,id,account.id]);
+      }
+      if (!await this.grant()) return;
+      await this.db.put({entries,queue:entries,status:{http,state:'syncing',total:entries.length,verified:0}});
+      await this.db.setAlarm(Date.now()+50);
+    } catch(e) {
+      http??=codeOf(e);
+      await this.db.delete(['grant','entries','queue']);
+      await this.db.put('status',{http,state:e.state??(http===401?'expired':'unverified')});
+      await this.db.setAlarm(Date.now()+600000);
+    }
+  }
+  // These methods are reachable only by internal Durable Object RPC.
+  async save(snapshot) {
+    const previous=await this.db.get('profile');
+    const next=record(previous?.name===snapshot.name?previous:null,snapshot);
+    if (previous?.crafts) next.crafts=previous.crafts;
+    await this.db.put('profile',next);
+  }
+  async read() { return this.db.get('profile'); }
+  async craft(group,undo) {
+    const p=await this.read();
+    if (!p || !/^[a-z0-9-]{1,50}$/.test(group)) return;
+    p.crafts??={};
+    if (undo) delete p.crafts[group];
+    else p.crafts[group]=Date.now();
+    await this.db.put('profile',p);
+  }
+  character(id,owner) { return privateObject(this.env,'kr-forever-character:'+owner+':'+id); }
+  async alarm() {
+    const g=await this.grant();
+    if (!g) return;
+    const queue=await this.db.get('queue');
+    if (!queue?.length) return this.discover();
+    const status=await this.db.get('status');
+    // Limit subrequests per alarm even for accounts with many characters.
+    for (const [name,id,owner] of queue.splice(0,3)) {
+      try {
+        const p=await collectProfile(name,authorizedClient(g.token),new Date(),id);
+        if (!await this.grant()) return;
+        await this.character(id,owner).save(p);
+        status.verified++;
+      } catch(e) {
+        if (codeOf(e)===401) return this.close();
+      }
+    }
+    if (!await this.grant()) return;
+    if (!queue.length) {
+      status.state=status.verified===status.total?'linked':'partial';
+      status.at=Date.now();
+    }
+    await this.db.put({queue,status});
+    await this.db.setAlarm(Math.min(g.until,Date.now()+(queue.length?500:status.state==='linked'?6*hour:hour)));
+  }
+  async command({action,name,group,undo}) {
+    let status=await this.db.get('status');
+    if (!status) return null;
+    if (!await this.db.get('grant')) return {oauth:status,profiles:[]};
+    if (!await this.grant()) return null;
+    if (['sync','refresh'].includes(action) && status.state!=='syncing' && Date.now()-status.at>60000) {
+      await this.discover();
+      return this.command({action:'list'});
+    }
+    const entries=await this.db.get('entries')??[];
+    const members=new Map(entries.map(([key,id,owner])=>[key,{id,owner}]));
+    const id=members.get(name);
+    if (action==='main' && id) await this.db.put('main',name);
+    if (action==='craft' && id && typeof group==='string') await this.character(id.id,id.owner).craft(group,undo);
+    const profiles=[];
+    for (const [expected,uid,owner] of entries) {
+      const p=await this.character(uid,owner).read();
+      if (p?.name===expected) profiles.push(p);
+    }
+    const main=await this.db.get('main');
+    return {oauth:status,profiles,main:members.has(main)?main:members.has(publicName)?publicName:profiles[0]?.name};
+  }
+}
+
+async function route(req,env) {
+  const url=new URL(req.url);
+  const p=url.pathname;
+  const configured=!!(env.WOW_CLIENT_ID && env.WOW_CLIENT_SECRET && env.WOW_REDIRECT_URI===origin+callback);
+  if (p==='/health') return Response.json({service:'hina-api',configured},{status:configured?200:503,
+    headers:{...headers,'Access-Control-Allow-Origin':'https://wnalstlr777.github.io'}});
+  if (req.method==='GET' && (p==='/' || p.endsWith('.css') || p.endsWith('.js'))) {
+    if (p==='/') url.pathname='/index.html';
+    const asset=await env.ASSETS.fetch(url);
+    const result=new Response(asset.body,asset);
+    for (const [k,v] of Object.entries(headers)) result.headers.set(k,v);
+    return result;
+  }
+  if (req.method==='GET' && ['/games/wow-daily.json','/games/wow-bis.json'].includes(p)) {
+    const feed=await fetch(pages+p,{redirect:'manual'});
+    return feed.ok?new Response(feed.body,{headers:{...headers,'Content-Type':'application/json'}}):json({},503);
+  }
+  if (!configured || url.origin!==origin) return json({},503);
+  const key=req.headers.get('Cookie')?.match(/(?:^|; *)__Host-hina=([a-f0-9-]{72})(?:;|$)/)?.[1];
+  const session=key && privateObject(env,'session:'+key);
+  if (req.method==='GET' && p===callback) {
+    if (!session || !await session.consume(url.searchParams.get('state'))) return json({},400);
+    const code=url.searchParams.get('code');
+    if (!code || url.searchParams.has('error')) return redirect('/?auth=denied');
+    try {
+      const grant=await exchangeCode(env.WOW_CLIENT_ID,env.WOW_CLIENT_SECRET,env.WOW_REDIRECT_URI,code);
+      const next=random();
+      await privateObject(env,'session:'+next).open(grant);
+      return redirect('/',next,Math.floor(grant.expires_in));
+    } catch { return redirect('/?auth=error'); }
+  }
+  if (req.method!=='POST' || req.headers.get('Origin')!==origin) return json({},403);
+  if (p==='/login') {
+    if (session) await session.close();
+    const next=random(),state=random();
+    await privateObject(env,'session:'+next).start(state);
+    return redirect(loginUrl(env.WOW_CLIENT_ID,env.WOW_REDIRECT_URI,state).href,next,600);
+  }
+  if (p==='/unlink') {
+    if (session) await session.close();
+    return redirect('/');
+  }
+  if (p!=='/characters' || !session || req.headers.get('Content-Type')!=='application/json') return json({},401);
+  if (+req.headers.get('Content-Length')>1024) return json({},413);
+  const body=await req.text();
+  if (body.length>1024) return json({},413);
+  const result=await session.command(JSON.parse(body));
+  return result?json({...result,worker:true}):json({},401);
+}
+export default {async fetch(req,env) {
+  try {return await route(req,env);} catch {return json({},503);}
+}};

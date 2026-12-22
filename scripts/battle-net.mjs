@@ -1,6 +1,6 @@
 const apiHost = 'https://kr.api.blizzard.com';
 async function get(url, options = {}) {
-  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(30000), redirect: 'error' });
+  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(30000), redirect:'manual' });
   if (!response.ok) throw new Error(`Blizzard HTTP ${response.status} at ${new URL(url).pathname}`);
   return response;
 }
@@ -13,6 +13,10 @@ export async function client(id = process.env.WOW_BLIZZARD_CLIENT_ID, secret = p
   });
   const { access_token: token } = await tokenRequest.json();
   if (typeof token !== 'string' || !token) throw new Error('Blizzard token response is invalid');
+  return authorizedClient(token);
+}
+
+export function authorizedClient(token) {
   function request(path, kind = 'dynamic', locale = 'en_US') {
     const url = new URL(path, apiHost);
     if (url.origin !== apiHost) throw Error('Invalid API host');
