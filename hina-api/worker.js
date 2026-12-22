@@ -1,10 +1,11 @@
 import {DurableObject} from 'cloudflare:workers';
-import {authorizedClient} from '../scripts/battle-net.mjs';
+import {client,authorizedClient} from '../scripts/battle-net.mjs';
 import {collectProfile,record,publicName} from '../scripts/wow-profile.mjs';
 import {exchangeCode,loginUrl,path,roster} from '../scripts/wow-authorization.mjs';
 
 const origin='https://hina-api.wnalstlr777.workers.dev';
 const callback='/oauth/battle-net/callback';
+const dashboard='https://wnalstlr777.github.io';
 const pages='https://wnalstlr777.github.io/AI-Studio';
 const cookie='__Host-hina';
 const random=()=>crypto.randomUUID()+crypto.randomUUID();
@@ -25,9 +26,9 @@ export class PrivateRoster extends DurableObject {
     super(ctx,env);
     this.db=ctx.storage;
   }
-  async start(state) {
+  async start(state,pair='') {
     const until=Date.now()+600000;
-    await this.db.put('pending',{state,until});
+    await this.db.put('pending',{state,until,pair});
     await this.db.setAlarm(until);
   }
   async consume(state) {
@@ -35,7 +36,7 @@ export class PrivateRoster extends DurableObject {
       const p=await txn.get('pending');
       if (!p || p.until<Date.now() || state!==p.state) return false;
       await txn.delete('pending');
-      return true;
+      return p;
     });
   }
   async close() {
@@ -63,13 +64,18 @@ export class PrivateRoster extends DurableObject {
       const data=await response.json();
       const members=roster(data);
       const entries=[];
+      const summaries=[];
       for (const account of data.wow_accounts) {
         if (!Number.isSafeInteger(account.id) || account.id<=0) throw Error('account');
-        const ids=new Set(account.characters.map(c=>c.id));
-        for (const [name,id] of members) if (ids.has(id)) entries.push([name,id,account.id]);
+        const chars=new Map(account.characters.map(c=>[c.id,c]));
+        for (const [name,id] of members) if (chars.has(id)) {
+          const c=chars.get(id);
+          entries.push([name,id,account.id]);
+          summaries.push({name,job:c.playable_class?.name,race:c.playable_race?.name,level:c.level});
+        }
       }
       if (!await this.grant()) return;
-      await this.db.put({entries,queue:entries,status:{http,state:'syncing',total:entries.length,verified:0}});
+      await this.db.put({entries,summaries,queue:entries,status:{http,state:'syncing',total:entries.length,verified:0,errors:[],started:Date.now()}});
       await this.db.setAlarm(Date.now()+50);
     } catch(e) {
       http??=codeOf(e);
@@ -95,37 +101,71 @@ export class PrivateRoster extends DurableObject {
     await this.db.put('profile',p);
   }
   character(id,owner) { return privateObject(this.env,'kr-forever-character:'+owner+':'+id); }
-  async alarm() {
-    const g=await this.grant();
-    if (!g) return;
-    const queue=await this.db.get('queue');
-    if (!queue?.length) return this.discover();
-    const status=await this.db.get('status');
-    // Limit subrequests per alarm even for accounts with many characters.
-    for (const [name,id,owner] of queue.splice(0,3)) {
+  async alarm() { await this.advance(true); }
+  async advance(scheduled=false) {
+    if (this.running) return;
+    this.running=true;
+    try {
+      const g=await this.grant();
+      if (!g) return;
+      const queue=await this.db.get('queue');
+      if (!queue?.length) {
+        if (scheduled) await this.discover();
+        return;
+      }
+      const status=await this.db.get('status');
+      status.errors??=[];
+      // One character per invocation, with a watchdog and a foreground retry
+      // for a delayed alarm. Account ownership was checked during discovery.
+      await this.db.setAlarm(Math.min(g.until,Date.now()+90000));
+      const [name,id,owner]=queue.shift();
+      let stage='기본 정보';
       try {
-        const p=await collectProfile(name,authorizedClient(g.token),new Date(),id);
+        const request=await client(this.env.WOW_CLIENT_ID,this.env.WOW_CLIENT_SECRET);
+        const p=await collectProfile(name,async (url,...args)=>{
+          try {return await request(url,...args);}
+          catch(e) {
+            stage=({equipment:'장비',statistics:'능력치',professions:'전문기술',specializations:'특성'})[url.split('/').at(-1)]??'기본 정보';
+            throw e;
+          }
+        },new Date(),id);
         if (!await this.grant()) return;
+        stage='성장 기록 저장';
         await this.character(id,owner).save(p);
         status.verified++;
       } catch(e) {
-        if (codeOf(e)===401) return this.close();
+        status.errors.push({name,stage:({identity:'캐릭터 ID',profile:'프로필 일치',statistics:'능력치'})[e.message]??stage,http:codeOf(e)});
       }
-    }
-    if (!await this.grant()) return;
-    if (!queue.length) {
-      status.state=status.verified===status.total?'linked':'partial';
+      if (!await this.grant()) return;
       status.at=Date.now();
-    }
-    await this.db.put({queue,status});
-    await this.db.setAlarm(Math.min(g.until,Date.now()+(queue.length?500:status.state==='linked'?6*hour:hour)));
+      if (!queue.length) status.state=status.verified===status.total?'linked':'partial';
+      await this.db.put({queue,status});
+      await this.db.setAlarm(Math.min(g.until,Date.now()+(queue.length?500:status.state==='linked'?6*hour:hour)));
+    } finally { this.running=false; }
   }
+  async pairTo(key) {
+    const pending=await this.consume('pair');
+    if (!pending) return false;
+    await this.db.put('target',key);
+    await this.db.setAlarm(Date.now()+86400000);
+    return true;
+  }
+  async target() {return this.db.get('target');}
+  async initLink(challenge) {
+    await this.db.put('challenge',challenge);
+    await this.db.setAlarm(Date.now()+86400000);
+  }
+  async challenge() {return this.db.get('challenge');}
   async command({action,name,group,undo}) {
     let status=await this.db.get('status');
     if (!status) return null;
     if (!await this.db.get('grant')) return {oauth:status,profiles:[]};
     if (!await this.grant()) return null;
-    if (['sync','refresh'].includes(action) && status.state!=='syncing' && Date.now()-status.at>60000) {
+    if (status.state==='syncing' && !this.running) {
+      if (!status.started) await this.discover();
+      else this.ctx.waitUntil(this.advance());
+    }
+    if (['sync','refresh'].includes(action) && status.state!=='syncing' && Date.now()-status.at>10000) {
       await this.discover();
       return this.command({action:'list'});
     }
@@ -140,12 +180,51 @@ export class PrivateRoster extends DurableObject {
       if (p?.name===expected) profiles.push(p);
     }
     const main=await this.db.get('main');
-    return {oauth:status,profiles,main:members.has(main)?main:members.has(publicName)?publicName:profiles[0]?.name};
+    const summaries=await this.db.get('summaries')??entries.map(([name])=>({name}));
+    return {oauth:status,profiles,summaries,main:members.has(main)?main:members.has(publicName)?publicName:profiles[0]?.name};
   }
 }
 
 function message(status,text) {
   return new Response(text,{status,headers:{...headers,'Content-Type':'text/plain; charset=utf-8'}});
+}
+
+// The dashboard receives only a one-use pairing challenge. Both session
+// identifiers are HttpOnly and the dashboard cookie is partitioned by top site.
+async function panel(req,env) {
+  if (req.headers.get('Origin')!==dashboard) return json({},403);
+  const h={...headers,'Access-Control-Allow-Origin':dashboard,'Access-Control-Allow-Credentials':'true',
+    'Access-Control-Allow-Headers':'Content-Type','Access-Control-Allow-Methods':'POST','Vary':'Origin'};
+  if (req.method==='OPTIONS') return new Response(null,{status:204,headers:h});
+  const out=(data,status=200)=>Response.json(data,{status,headers:h});
+  if (req.method!=='POST' || req.headers.get('Content-Type')!=='application/json') return out({},403);
+  const body=await req.text();
+  if (body.length>1024) return out({},413);
+  const data=JSON.parse(body);
+  const setCookie=(key,age)=>h['Set-Cookie']='__Host-hina-panel='+key+'; Secure; HttpOnly; SameSite=None; Partitioned; Path=/; Max-Age='+age;
+  if (data.action==='begin') {
+    const k=random(),pair=random();
+    await privateObject(env,'panel:'+k).initLink(pair);
+    await privateObject(env,'pair:'+pair).start('pair');
+    setCookie(k,86400);
+    return out({pair});
+  }
+  const k=req.headers.get('Cookie')?.match(/(?:^|; *)__Host-hina-panel=([a-f0-9-]{72})(?:;|$)/)?.[1];
+  const pair=k && await privateObject(env,'panel:'+k).challenge();
+  if (!pair) return out({},401);
+  const binding=privateObject(env,'pair:'+pair);
+  const key=await binding.target();
+  if (!key) return out({},401);
+  const session=privateObject(env,'session:'+key);
+  if (data.action==='unlink') {
+    await session.close();
+    await binding.close();
+    await privateObject(env,'panel:'+k).close();
+    setCookie('',0);
+    return out({});
+  }
+  const result=await session.command(data);
+  return result?out({...result,worker:true}):out({},401);
 }
 
 async function route(req,env) {
@@ -154,14 +233,16 @@ async function route(req,env) {
   const configured=!!(env.WOW_CLIENT_ID && env.WOW_CLIENT_SECRET && env.WOW_REDIRECT_URI===origin+callback);
   if (p==='/health') return Response.json({service:'hina-api',configured},{status:configured?200:503,
     headers:{...headers,'Access-Control-Allow-Origin':'https://wnalstlr777.github.io'}});
-  if (req.method==='GET' && (p==='/' || p.endsWith('.css') || p.endsWith('.js'))) {
+  if (req.method==='GET' && (p==='/connect' || p==='/complete' || p==='/' || p.endsWith('.css') || p.endsWith('.js'))) {
     if (p==='/') url.pathname='/index.html';
+    if (p==='/connect' || p==='/complete') url.pathname='/connect.html';
     const asset=await env.ASSETS.fetch(url);
     const result=new Response(asset.body,asset);
     for (const [k,v] of Object.entries(headers)) result.headers.set(k,v);
     // A no-referrer document sends Origin: null on a form POST. Keep the
     // origin for our own forms only, never for cross-site authorization.
-    if (p==='/') result.headers.set('Referrer-Policy','same-origin');
+    if (p==='/connect') result.headers.set('Cross-Origin-Opener-Policy','unsafe-none');
+    if (p==='/' || p==='/connect') result.headers.set('Referrer-Policy','same-origin');
     return result;
   }
   if (req.method==='GET' && ['/games/wow-daily.json','/games/wow-bis.json'].includes(p)) {
@@ -169,10 +250,12 @@ async function route(req,env) {
     return feed.ok?new Response(feed.body,{headers:{...headers,'Content-Type':'application/json'}}):json({},503);
   }
   if (!configured || url.origin!==origin) return message(503,'서버 설정을 확인해 주세요.');
+  if (p==='/dashboard') return panel(req,env);
   const key=req.headers.get('Cookie')?.match(/(?:^|; *)__Host-hina=([a-f0-9-]{72})(?:;|$)/)?.[1];
   const session=key && privateObject(env,'session:'+key);
   if (req.method==='GET' && p===callback) {
-    if (!session || !await session.consume(url.searchParams.get('state')))
+    const pending=session && await session.consume(url.searchParams.get('state'));
+    if (!pending)
       return message(400,'로그인 요청이 만료됐거나 쿠키를 확인하지 못했습니다. 같은 브라우저에서 히나 첫 화면으로 돌아가 다시 로그인하세요.');
     const code=url.searchParams.get('code');
     if (!code || url.searchParams.has('error')) return redirect('/?auth=denied');
@@ -180,15 +263,25 @@ async function route(req,env) {
       const grant=await exchangeCode(env.WOW_CLIENT_ID,env.WOW_CLIENT_SECRET,env.WOW_REDIRECT_URI,code);
       const next=random();
       await privateObject(env,'session:'+next).open(grant);
-      return redirect('/',next,Math.floor(grant.expires_in));
+      if (pending.pair) await privateObject(env,'pair:'+pending.pair).pairTo(next);
+      return redirect(pending.pair?'/complete':'/',next,Math.floor(grant.expires_in));
     } catch { return redirect('/?auth=error'); }
   }
   if (req.method!=='POST' || req.headers.get('Origin')!==origin)
     return message(403,'로그인 요청 출처를 확인하지 못했습니다. 기본 브라우저에서 히나 첫 화면을 새로고침한 뒤 다시 시도하세요.');
-  if (p==='/login') {
+  if (p==='/login' || p==='/connect') {
+    let pair='';
+    if (p==='/connect') {
+      pair=(await req.formData()).get('pair');
+      if (typeof pair!=='string' || !/^[a-f0-9-]{72}$/.test(pair)) return json({},400);
+      if (session && await session.grant()) {
+        if (!await privateObject(env,'pair:'+pair).pairTo(key)) return message(400,'연결 요청이 만료되었습니다.');
+        return new Response(null,{status:303,headers:{...headers,Location:'/complete'}});
+      }
+    }
     if (session) await session.close();
     const next=random(),state=random();
-    await privateObject(env,'session:'+next).start(state);
+    await privateObject(env,'session:'+next).start(state,pair);
     return redirect(loginUrl(env.WOW_CLIENT_ID,env.WOW_REDIRECT_URI,state).href,next,600);
   }
   if (p==='/unlink') {

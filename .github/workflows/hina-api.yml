@@ -36,4 +36,5 @@ jobs:
       - name: Check login form from the deployed document in Chromium
         run: |
           npm install --no-audit --no-fund --package-lock=false
+          DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" node hina-api/panel-check.mjs
           DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" node hina-api/login-check.mjs

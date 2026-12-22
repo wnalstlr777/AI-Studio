@@ -25,3 +25,25 @@ try {
     await page.close();
   }
 } finally {await browser.close();}
+
+// Open the real GAME panel in a clean browser, stop before Battle.net login.
+// Never log one-time state, cookies, account names or the provider URL.
+const check=await chromium.launch({executablePath:process.env.DASHBOARD_CHROMIUM_PATH});
+try {
+  const ctx=await check.newContext({serviceWorkers:'block'});
+  const page=await ctx.newPage();
+  let provider=false;
+  await ctx.route('https://oauth.battle.net/**',route=>{
+    provider=true;
+    return route.fulfill({body:'OAuth redirect reached'});
+  });
+  await page.goto('https://wnalstlr777.github.io/AI-Studio/#wow-characters',{waitUntil:'domcontentloaded'});
+  const open=page.getByRole('button',{name:'Battle.net 계정 연결',exact:true});
+  await open.waitFor({timeout:12000});
+  const [popup]=await Promise.all([page.waitForEvent('popup',{timeout:10000}),open.click()]);
+  await popup.getByText('OAuth redirect reached').waitFor({timeout:15000});
+  assert.ok(provider);
+  const cookie=(await ctx.cookies()).find(c=>c.name==='__Host-hina-panel');
+  assert.ok(cookie?.httpOnly && cookie.secure && cookie.sameSite==='None');
+  console.log('::notice::GAME dashboard, credentialed panel cookie and consent popup verified');
+} finally {await check.close();}

@@ -26,13 +26,8 @@ async function api(data) {
     (total?' · 상세 확인 '+verified+'/'+total+'명':'')+(at?' · '+new Date(at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST':'');
   unlink.hidden=false;
   login.hidden=!!total;
-  if (state==='syncing') {
-    clearTimeout(timer);
-    timer=setTimeout(()=>location.reload(),4000);
-  }
   return result;
 }
-let timer;
 try {
   const result=await api({action:'list'});
   if (result.oauth.total) {

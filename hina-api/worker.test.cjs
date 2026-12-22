@@ -47,6 +47,26 @@ test('private login, verified roster, KST history, replay and logout',async t=>{
   assert.equal(result.oauth?.state,'linked',JSON.stringify(result.oauth));
   assert.equal(result.profiles[0].days[0].race,'인간');
   assert.doesNotMatch(JSON.stringify(result),/test-bearer|secret/);
-  assert.equal((await post('/unlink',session)).status,303);
+  const site='https://wnalstlr777.github.io';
+  const panel=(action,cookie='',source=site)=>mf.dispatchFetch(origin+'/dashboard',{method:'POST',redirect:'manual',
+    headers:{origin:source,cookie,'content-type':'application/json'},body:JSON.stringify({action})});
+  const created=await panel('begin');
+  const {pair}=await created.json();
+  const panelKey=key(created);
+  assert.match(created.headers.get('set-cookie'),/HttpOnly.*Partitioned/);
+  assert.equal((await panel('list',panelKey)).status,401);
+  const link=()=>mf.dispatchFetch(origin+'/connect',{method:'POST',redirect:'manual',
+    headers:{origin,cookie:session,'content-type':'application/x-www-form-urlencoded'},body:'pair='+pair});
+  assert.equal((await link()).status,303);
+  assert.equal((await link()).status,400);
+  assert.equal((await panel('list',panelKey,'https://other.example')).status,403);
+  const response=await panel('list',panelKey);
+  assert.equal(response.headers.get('access-control-allow-origin'),site);
+  const connected=await response.json();
+  assert.equal(connected.profiles[0].name,name);
+  assert.equal(connected.summaries[0].name,name);
+  assert.doesNotMatch(JSON.stringify(connected),/test-bearer|secret/);
+  assert.equal((await panel('unlink',panelKey)).status,200);
+  assert.equal((await panel('list',panelKey)).status,401);
   assert.equal((await post('/characters',session)).status,401);
 });

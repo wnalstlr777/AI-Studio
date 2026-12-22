@@ -11,7 +11,81 @@ const view = document.querySelector('#roster-view');
 const first = '잠만 요';
 const date = at => new Date(at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'})+' KST';
 let feed,market,api,account,selected=first,dispose,period=30,metric='레벨',busy=false;
-let disposeBis,readiness;
+let disposeBis,brainApi,pollTimer,pairTimer,linkWindow;
+const cloudHost='https://hina-api.wnalstlr777.workers.dev';
+let checking=false;
+const integrated=location.origin==='https://wnalstlr777.github.io' && !root.dataset.private;
+async function dashboard(data) {
+  const res=await fetch(cloudHost+'/dashboard',{method:'POST',credentials:'include',cache:'no-store',
+    redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(40000)});
+  if (res.status===401) return null;
+  if (!res.ok) throw Error('connection');
+  return res.json();
+}
+function poll() {
+  clearTimeout(pollTimer);
+  if (account?.worker && account.oauth?.state==='syncing') {
+    pollTimer=setTimeout(()=>{
+      if (root.open && !document.hidden && !busy) command({action:'list'});
+      else if (root.open) poll();
+    },3500);
+  }
+}
+function forget() {
+  clearTimeout(pollTimer);
+  clearTimeout(pairTimer);
+  account=null;
+  api=brainApi;
+  selected=first;
+  busy=false;
+  disposeBis?.();
+  view.replaceChildren();
+  controls();
+  render();
+}
+async function checkCloud(interactive=false,deadline=0) {
+  if (!integrated || checking || api===dashboard) return;
+  checking=true;
+  const previous=api;
+  try {
+    const result=await dashboard({action:'list'});
+    if (previous!==api || !root.open) return;
+    if (result) {
+      clearTimeout(pairTimer);
+      api=dashboard;
+      busy=false;
+      account=result;
+      selected=result.main??first;
+      status.textContent='';
+      controls();
+      render();
+      poll();
+    } else if (Date.now()<deadline) {
+      pairTimer=setTimeout(()=>checkCloud(true,deadline),2500);
+    } else if (interactive) status.textContent='연동 세션 없음 · Battle.net 계정 연결에서 기존 동의를 확인하거나 로그인하세요.';
+  } catch {
+    if (interactive) status.textContent='연동 서버에 연결할 수 없습니다. 사이트 쿠키 허용 여부를 확인하세요.';
+  } finally { checking=false; }
+}
+function beginCloud() {
+  clearTimeout(pairTimer);
+  linkWindow=window.open(cloudHost+'/connect','_blank','popup,width=540,height=720');
+  if (!linkWindow) { status.textContent='브라우저에서 로그인 팝업을 허용하세요.';return; }
+  status.textContent='기존 동의 확인 중 · 필요 시 공식 로그인 화면이 열립니다.';
+}
+if (integrated) addEventListener('message',async event=>{
+  if (event.origin!==cloudHost || !linkWindow || event.source!==linkWindow || event.data!=='hina-ready') return;
+  const popup=linkWindow;
+  linkWindow=null;
+  try {
+    const {pair}=await dashboard({action:'begin'});
+    popup.postMessage({pair},cloudHost);
+    pairTimer=setTimeout(()=>checkCloud(true,Date.now()+600000),1800);
+  } catch {
+    popup.close();
+    status.textContent='계정 연결을 시작하지 못했습니다.';
+  }
+});
 let crafts = {};
 try {crafts=JSON.parse(localStorage.getItem('forever-crafts') || '{}') ?? {};} catch {}
 function el(tag,text,cls) {
@@ -58,23 +132,41 @@ function controls() {
   access.replaceChildren();
   const refresh=button(account?.configured?'캐릭터 갱신':'공개 기록 새로고침',()=>reload(true));
   if (account?.worker) {
-    access.append(bar(button('계정 동기화',()=>command({action:'sync'})),button('연동 상태 확인',()=>command({action:'list'}))));
+    const o=account.oauth;
+    const actions=bar(button('연동 상태 확인',()=>command({action:'list'})),
+      button('계정 동기화',()=>command({action:'sync'})));
+    if (integrated) actions.append(button('계정 연동 해제',()=>command({action:'unlink'})));
+    const labels={syncing:'상세 수집 중',linked:'동기화 완료',partial:'일부 상세 정보 확인 필요',
+      unverified:'계정 목록 확인 실패',empty:'목록 없음',expired:'인증 만료'};
+    access.append(el('strong','Battle.net · '+(labels[o.state]??'상태 확인 중')+
+      (o.http?' · HTTP '+o.http:'')+' · 상세 '+(o.verified??0)+'/'+(o.total??0)+'명'),actions);
+    if (o.at) access.append(el('p','마지막 수집 '+date(o.at),'muted'));
+    const grid=el('div',null,'account-roster');
+    for (const item of account.summaries??[]) {
+      const snapshot=account.profiles.find(p=>p.name===item.name)?.days?.at(-1);
+      const error=o.errors?.find(e=>e.name===item.name);
+      const state=error?error.stage+' 확인 실패'+(error.http?' · HTTP '+error.http:''):snapshot?'장비 보기':'수집 대기';
+      const line=button('',()=>{
+        selected=item.name;metric='레벨';render();
+        const gear=[...view.querySelectorAll('details')].find(d=>d.firstChild.textContent==='장비와 능력치');
+        if (gear) {gear.open=true;gear.scrollIntoView({block:'start'});}
+      });
+      line.disabled=!snapshot;
+      line.append(el('strong',item.name===account.main?'본캐 · '+item.name:'부캐 · '+item.name),
+        el('span',[snapshot?.job??item.job,snapshot?.race??item.race,snapshot?.level??item.level].filter(Boolean).join(' · ')),el('span',state));
+      grid.append(line);
+    }
+    access.append(grid);
+    if (o.errors?.length) access.append(el('p','이전 기록은 유지됩니다. 계정 동기화로 다시 확인하세요.','muted'));
+    if (!root.dataset.private) access.append(el('p','연동 해제 시 자동 수집을 중단하고 기존 성장 기록은 보존합니다.','muted'));
     return;
   }
+  if (integrated) access.append(bar(button('Battle.net 계정 연결',beginCloud),
+    button('연동 상태 확인',()=>checkCloud(true))));
   if (!api) {
-    const cloud=el('a','Battle.net 계정 연동','btn');
-    cloud.href='https://hina-api.wnalstlr777.workers.dev/';
-    cloud.rel='noopener noreferrer';
-    cloud.target='_blank';
-    cloud.hidden=true;
-    if (root.open && !root.dataset.private) {
-      readiness??=fetch(cloud.href+'health',{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(6000)})
-        .then(r=>r.ok?r.json():null).then(r=>r?.service==='hina-api' && r.configured).catch(()=>false);
-      readiness.then(ok=>{if(ok) cloud.hidden=false;});
-    }
     const link=el('a','AI BRAIN 연결','btn');
     link.href='#brain';
-    access.append(bar(refresh,cloud,link),el('p','공개 전정실 기록은 자동 갱신됩니다. 추가 캐릭터는 개인 서버에 연결해 등록하세요.','muted'));
+    access.append(bar(refresh,link),el('p','공개 전정실 기록은 자동 갱신됩니다. 계정 연결 또는 AI BRAIN의 이름 등록을 이용하세요.','muted'));
   } else if (account?.configured) {
     const input=el('input');
     input.placeholder='캐릭터 이름';
@@ -120,11 +212,17 @@ async function command(data) {
   if (!api || busy) return;
   const active=api;
   busy=true;
-  status.textContent='개인 서버 확인 중';
+  if (!account?.worker) status.textContent='개인 서버 확인 중';
   try {
     const result=await active(data);
     if (api!==active) return;
+    if (active===dashboard && (!result || data.action==='unlink')) {
+      forget();
+      status.textContent=result?'계정 연동을 해제했습니다.':'연동이 만료되었습니다. 다시 로그인하세요.';
+      return;
+    }
     account=result;
+    poll();
     if (data.action==='register') selected=result.profiles.find(p=>p.days &&
       p.name===data.name.trim().toLowerCase().replace(/[ -]+/g,' '))?.name ?? selected;
     if (data.action==='remove') selected=result.main;
@@ -139,7 +237,7 @@ async function command(data) {
 
 async function reload(manual=false) {
   if (!root.open) return;
-  if (!api && !root.dataset.private) controls();
+  if (!api && integrated) await checkCloud();
   if (api) await command(manual && account?.configured ? {action:'refresh',name:selected} : {action:'list'});
   if (root.dataset.private) return;
   try {
@@ -149,7 +247,7 @@ async function reload(manual=false) {
     const next=await res.json();
     if (next.name!==first || !next.days?.length || !next.days.every(d=>d.name===first)) throw Error();
     if (!feed || next.days.at(-1).at>=feed.days.at(-1).at) feed=next;
-    if (!api) status.textContent='';
+    if (!api && !integrated) status.textContent='';
   } catch {
     if (!api) status.textContent=feed?'공개 기록 갱신 지연 · 이전 자료 유지':'공개 전정실 기록 수집 대기';
   }
@@ -157,7 +255,10 @@ async function reload(manual=false) {
 }
 
 export function characterSession(next) {
+  brainApi=next;
   api=next;
+  clearTimeout(pollTimer);
+  clearTimeout(pairTimer);
   account=null;
   selected=first;
   busy=false;
@@ -228,7 +329,7 @@ function render() {
   disposeBis?.();
   view.replaceChildren();
   const profiles=new Map();
-  if (feed) profiles.set(first,{...feed,crafts});
+  if (feed && !account?.worker) profiles.set(first,{...feed,crafts});
   for (const p of account?.profiles ?? []) {
     const existing=profiles.get(p.name);
     if (existing) {
@@ -238,11 +339,12 @@ function render() {
     } else if (p.days) profiles.set(p.name,p);
   }
   if (!profiles.size) return;
-  if (!profiles.has(selected)) selected=profiles.keys().next().value;
+  if (!profiles.has(selected)) selected=profiles.has(account?.main)?account.main:profiles.keys().next().value;
   const main=account?.main ?? first;
   const data=economy([...profiles.values()],market);
   const {p,profile,rows,tasks,changes}=data.find(d=>d.p.name===selected);
-  view.append(bar(...data.map(({p})=>button((p.name===main?'본캐 · ':'부캐 · ')+p.name,()=>{
+  if (account?.summaries?.length) view.append(el('h3',p.name+' · 캐릭터 상세'));
+  if (!account?.summaries?.length) view.append(bar(...data.map(({p})=>button((p.name===main?'본캐 · ':'부캐 · ')+p.name,()=>{
     selected=p.name;metric='레벨';render();
   },p.name===selected))));
   if (account) {

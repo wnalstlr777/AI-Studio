@@ -171,3 +171,12 @@
   #roster .bis summary { padding-inline:4px; gap:5px; }
   #roster .bis-note { padding:10px; }
 }
+#roster .account-roster {display:grid;gap:6px;margin:10px 0}
+#roster .account-roster button {display:grid;grid-template-columns:1fr 1.4fr 1fr;text-align:left;align-items:center;gap:8px;overflow-wrap:anywhere}
+#roster .account-roster button span:last-child {text-align:right}
+#roster .account-roster button:disabled {opacity:1;background:#f5f7f2;color:#506455}
+@media(max-width:600px) {
+  #roster .account-roster button {grid-template-columns:1fr 1fr;gap:2px 6px}
+  #roster .account-roster button span:nth-child(2) {grid-row:2;font-size:.82rem}
+  #roster .account-roster button span:last-child {grid-area:1/2/3/3}
+}
