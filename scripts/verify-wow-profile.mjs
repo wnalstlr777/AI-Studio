@@ -1,3 +1,4 @@
+import {auditDays} from './audit-wow-days.mjs';
 import {collectProfile,record,publicName} from './wow-profile.mjs';
 import {mkdtemp,writeFile,readFile,unlink,rmdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -37,6 +38,7 @@ assert.ok(profiles.length===1 && profiles[0].days.length===1 &&
 assert.ok(saved.days.length===1 && JSON.stringify(saved.days[0])===JSON.stringify(p));
 assert.equal(record(saved,p).days.length,1);
 const feed = await (await fetch('https://wnalstlr777.github.io/AI-Studio/games/wow-daily.json')).json();
+auditDays(feed);
 const rows = feed.cooldown.rows;
 const [analysis]=economy(profiles,feed);
 assert.ok(analysis.rows.length===rows.length && analysis.tasks.length && analysis.changes.length);
