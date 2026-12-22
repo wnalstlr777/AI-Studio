@@ -9,7 +9,7 @@ import { conversionModel, conversions } from '../games/wow-conversions.js';
 const hours = 60 * 60 * 1000;
 const maximumCopper = 1_000_000_000_000;
 const positive = value => Number.isSafeInteger(value) && value > 0;
-const apiHost = 'https://kr.api.blizzard.com';
+import { client } from './battle-net.mjs';
 
 export function auctionRows(document) {
   if (!document || typeof document !== 'object' || Array.isArray(document) ||
@@ -203,12 +203,6 @@ async function getRecipes(request) {
   return recipes;
 }
 
-async function get(url, options = {}) {
-  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(30000), redirect: 'error' });
-  if (!response.ok) throw new Error(`Blizzard HTTP ${response.status} at ${new URL(url).pathname}`);
-  return response;
-}
-
 async function refresh(destination, previousFile) {
   const id = process.env.WOW_BLIZZARD_CLIENT_ID;
   const secret = process.env.WOW_BLIZZARD_CLIENT_SECRET;
@@ -238,18 +232,7 @@ async function refresh(destination, previousFile) {
       return;
     }
   }
-  const tokenRequest = await get('https://oauth.battle.net/token', {
-    method: 'POST', headers: { Authorization: 'Basic ' + Buffer.from(id + ':' + secret).toString('base64'),
-      'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=client_credentials',
-  });
-  const { access_token: token } = await tokenRequest.json();
-  if (typeof token !== 'string' || !token) throw new Error('Blizzard token response is invalid');
-  function request(path, kind = 'dynamic', locale = 'en_US') {
-    const url = new URL(path, apiHost);
-    url.searchParams.set('namespace', kind + '-forever-kr');
-    url.searchParams.set('locale', locale);
-    return get(url, { headers: { Authorization: 'Bearer ' + token } });
-  }
+  const request = await client(id,secret);
   const endpoint = '/data/wow/ruleset/1/auctions/';
   const index = await (await request(endpoint + 'index')).json();
   const { houseId, listingCount, comparedHouses, auctions, observedAt } =
