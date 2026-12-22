@@ -1,3 +1,4 @@
+import { characterMarket } from './character-panel.js';
 import { renderTrends } from './cooldown-chart.js';
 import { profitPanel } from './profit-panel.js';
 import { appRoot } from '../ota/location.js';
@@ -144,6 +145,7 @@ async function showMarket() {
     if (lastCooldownStatus && (!market.cooldown || market.observedAt < lastObservedAt)) {
       throw new Error('Incomplete or older market update');
     }
+    characterMarket(market,response.headers.get('X-Hina-Offline') === '1');
     updateProfit(market,response.headers.get('X-Hina-Offline') === '1');
     if (market.status === 'unconnected') {
       if (cooldownStatus) cooldownStatus.textContent = '한국 호드 시세 미연결 · 쿨타임 수익 확인 불가';
@@ -177,6 +179,7 @@ async function showMarket() {
       `개당 매입 ${gold(item.buy)} · 현재 판매가 ${gold(item.reference)} · 예상 차익 +${gold(item.estimatedProfit)} · 최저가 ${item.quantity}개`,
     ]), '재판매 기준을 충족한 매물이 없습니다.');
   } catch {
+    characterMarket(null,true);
     updateProfit(null,true);
     status.textContent = '경매장 시세를 불러오지 못했어요.';
     if (cooldownStatus) cooldownStatus.textContent = lastCooldownStatus

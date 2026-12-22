@@ -17,3 +17,9 @@ GitHub Pages는 기존 청약·GAME 공개 피드와 브라우저 UI를 배포�
 - 코드 갱신은 Pages/OTA와 별도로 개인 서버에서 최신 main을 받아 위 compose 명령으로 다시 빌드한다. SQLite 볼륨은 유지한다. `node --test brain/brain.test.js`는 외부 과금 없이 폴링, 웹훅, API 모의 응답, 영속성과 한도를 검사한다.
 
 [HINA AI STUDIO 2.0 조직 운영과 추가 설정](../docs/studio-2.md) · 규칙 기반 분석은 OpenAI 키 없이 실행할 수 있다.
+
+## GAME 캐릭터
+
+공개 Pages는 ‘잠만 요’만 수집한다. 부캐는 AI BRAIN 개인 서버의 관리 토큰으로만 등록·조회한다. 서버를 이 버전으로 다시 빌드하고 기존 Battle.net 앱의 `WOW_BLIZZARD_CLIENT_ID`와 `WOW_BLIZZARD_CLIENT_SECRET`을 서버 실행 환경에 연결한다. GitHub Actions 시크릿은 개인 서버로 전송되지 않는다. 브라우저에는 Battle.net 인증 정보를 입력하지 않는다.
+
+GAME → 내 캐릭터에서 이름으로 등록하면 개인 SQLite에 KST 기준 하루 마지막 정상 관측을 저장한다. 최근 90일과 비교용 하루를 유지한다. 캐릭터별로 6시간마다 재조회하고 실패하면 기존 자료를 유지하며 1시간 뒤 다시 시도한다. 연결 해제는 화면을 잠그며 서버에서 삭제하려면 등록 삭제를 사용한다. 본캐 및 제작 시각도 개인 서버에 저장한다. 연결 전 공개 캐릭터의 수동 제작 기록은 해당 브라우저에만 남는다.

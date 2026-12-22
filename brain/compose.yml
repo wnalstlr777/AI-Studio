@@ -9,6 +9,8 @@ services:
     volumes:
       - memory:/data
     environment:
+      WOW_BLIZZARD_CLIENT_ID: ${WOW_BLIZZARD_CLIENT_ID:-}
+      WOW_BLIZZARD_CLIENT_SECRET: ${WOW_BLIZZARD_CLIENT_SECRET:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       DATA_GO_KR_API_KEY: ${DATA_GO_KR_API_KEY:-}
       HINA_PROJECTS: ${HINA_PROJECTS:-}

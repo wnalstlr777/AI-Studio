@@ -445,6 +445,7 @@ details[open] > summary > .disclosure-state .when-closed { display: none; }
       <li><a href="#hina-ota">업데이트</a></li>
     </ul>
     <ul aria-label="바로가기">
+      <li><a class="nav-shortcut" href="#wow-characters">내 캐릭터</a></li>
       <li><a class="nav-shortcut" href="#wow-cooldowns">쿨타임 제작 수익</a></li>
     </ul>
   </nav>
@@ -544,6 +545,14 @@ details[open] > summary > .disclosure-state .when-closed { display: none; }
     <h3><img src="./shared/hina/assets/secretary.png" width="40" height="40" alt="">히나의 의견 <small role="status">대기 중</small></h3>
     <div data-result><a href="#brain">AI BRAIN 연결 및 설정</a></div>
   </section>
+  <details class="wow-cooldowns" id="wow-characters">
+    <summary><span>내 캐릭터<span class="summary-note">성장 기록 · 제작 수익 · 오늘 할 일</span></span><span class="disclosure-state" aria-hidden="true"><span class="when-closed">펼치기</span><span class="when-open">접기</span></span></summary>
+    <div id="roster">
+      <div id="roster-access"></div>
+      <div role="status" id="roster-status"></div>
+      <div id="roster-view"></div>
+    </div>
+  </details>
   <details class="wow-cooldowns" id="wow-cooldowns">
     <summary><span>쿨타임 제작 수익<span class="summary-note">제작비 · 예상 순이익 · 하루 환산</span></span><span class="disclosure-state" aria-hidden="true"><span class="when-closed">펼치기</span><span class="when-open">접기</span></span></summary>
     <p id="wow-cooldown-status" class="muted" role="status">쿨타임 제작 시세를 확인하고 있어요.</p>

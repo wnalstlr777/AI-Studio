@@ -1,3 +1,4 @@
+import { characterSession } from '../../games/character-panel.js';
 import {renderStudio} from './studio.js';
 const $=id=>document.getElementById('brain-'+id);
 const panels=[...document.querySelectorAll('[data-brain]')];
@@ -30,7 +31,7 @@ function report(e) {
 async function api(path,data) {
   const current=session;
   const res=await fetch(current.url+path,{method:data?'POST':'GET',cache:'no-store',credentials:'omit',
-    signal:AbortSignal.timeout(12000),redirect:'error',
+    signal:AbortSignal.timeout(path==='/characters'?95000:12000),redirect:'error',
     headers:{Authorization:'Bearer '+current.token,...(data?{'Content-Type':'application/json'}:{})},
     body:data?JSON.stringify(data):undefined});
   if (!res.ok) throw Error(res.status===409?'busy':'server');
@@ -136,7 +137,10 @@ async function refresh(initial=false) {
   let delay=60000;
   try {
     const data=await api('/state');
-    if (initial) renderSettings(data.settings);
+    if (initial) {
+      renderSettings(data.settings);
+      characterSession(command=>api('/characters',command));
+    }
     $('private').hidden=false;
     $('lock').hidden=false;
     $('status').textContent=data.connected?'개인 서버 연결됨':'서버 연결됨 · OpenAI 키 미설정';
@@ -160,6 +164,7 @@ async function refresh(initial=false) {
 }
 function lock() {
   renderStudio(null);
+  characterSession(null);
   session=null;
   clearTimeout(timer);
   $('token').value='';

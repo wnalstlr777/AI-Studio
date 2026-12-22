@@ -1,0 +1,40 @@
+// Exercise the actual public profile and market together. Do not print responses.
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {economy} from '../games/character-analysis.js';
+
+const root=process.argv[2];
+const json=async path=>JSON.parse(await readFile(join(root,'games',path),'utf8'));
+const profile=await json('wow-profile.json');
+const market=await json('wow-daily.json');
+const [report]=economy([profile],market);
+assert.ok(report.p.name==='잠만 요' && report.p.level && report.tasks.length);
+assert.equal(report.rows.length,market.cooldown?.rows.length ?? 0);
+const browser=await chromium.launch({executablePath:process.env.DASHBOARD_CHROMIUM_PATH});
+try {
+  for (const width of [1440,320]) {
+    const page=await browser.newPage({viewport:{width,height:900},serviceWorkers:'block'});
+    const errors=[];
+    page.on('pageerror',()=>errors.push('page error'));
+    await page.route('**/*',async route=>{
+      const url=new URL(route.request().url());
+      if (url.origin!=='http://localhost:8791' || !/^\/[a-z0-9_./-]*$/i.test(url.pathname)) return route.abort();
+      const path=url.pathname==='/'?'index.html':url.pathname.slice(1);
+      try {await route.fulfill({path:join(root,path)});}
+      catch {await route.fulfill({status:404});}
+    });
+    await page.goto('http://localhost:8791/#wow-characters');
+    const box=page.locator('#roster');
+    await box.locator('canvas').waitFor({timeout:10000});
+    if (report.rows.length) await box.getByText(report.rows[0].name+' · '+report.rows[0].status,{exact:true}).waitFor({timeout:10000});
+    for (const title of ['장비와 능력치','특성 구성']) await box.getByText(title,{exact:true}).click();
+    assert.ok(await box.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    assert.ok((await box.innerText()).includes(report.p.job));
+    assert.equal(errors.length,0);
+    await page.close();
+  }
+  console.log('::notice::Public profile + market verified at 1440 and 320px, KST days '+profile.days.length+
+    ', recipes compared '+report.rows.length+', eligible '+report.rows.filter(r=>r.ready).length);
+} finally {await browser.close();}

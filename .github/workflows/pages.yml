@@ -18,6 +18,10 @@ on:
       - 'house/**'
       - 'scripts/*house*.mjs'
       - 'scripts/refresh-wow-market.mjs'
+      - 'scripts/battle-net.mjs'
+      - 'scripts/wow-profile.mjs'
+      - 'scripts/stage-wow-profile.mjs'
+      - 'scripts/verify-character-ui.mjs'
       - 'scripts/stage-wow-market.sh'
       - 'scripts/validate-mind-summary.mjs'
       - 'scripts/stage-pages.sh'
@@ -60,7 +64,7 @@ jobs:
           node-version: '22'
       - run: npm install --no-audit --no-fund --package-lock=false
       - run: DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" npm run test:dashboard
-      - run: node --test brain/brain.test.js brain/studio.test.js house/house.test.js games/wow-market.test.js games/profit.test.js
+      - run: node --test brain/brain.test.js brain/studio.test.js brain/characters.test.js house/house.test.js games/wow-market.test.js games/profit.test.js
       - name: Verify live HOUSE API responses
         env:
           DATA_GO_KR_API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
@@ -86,7 +90,7 @@ jobs:
       - run: npm install --no-audit --no-fund --package-lock=false
       - name: Verify dashboard menu discoverability
         run: DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" npm run test:dashboard
-      - run: node --test brain/brain.test.js brain/studio.test.js ota/protocol.test.js mind/mind.test.js games/wow-market.test.js games/profit.test.js house/house.test.js
+      - run: node --test brain/brain.test.js brain/studio.test.js brain/characters.test.js ota/protocol.test.js mind/mind.test.js games/wow-market.test.js games/profit.test.js house/house.test.js
       - run: node desktop/scripts/validate-asset-manifest.mjs
       - run: node desktop/scripts/validate-asset-manifest.mjs idle-manifest.json
       - uses: actions/configure-pages@v5
@@ -112,6 +116,8 @@ jobs:
         run: node scripts/collect-house.mjs "$RUNNER_TEMP/pages/house/house.json" "$HOUSE_MODE"
       - name: Validate BRAIN inputs without private data
         run: node brain/check-feed.js "$RUNNER_TEMP/pages"
+      - name: Verify live character and market in the staged dashboard
+        run: DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" node scripts/verify-character-ui.mjs "$RUNNER_TEMP/pages"
       - name: Record WoW Forever collection status
         run: |
           node --input-type=module - "$RUNNER_TEMP/pages/games/wow-daily.json" <<'JS' >> "$GITHUB_STEP_SUMMARY"
@@ -148,6 +154,8 @@ jobs:
                curl -fsS --max-time 15 "$site/house/house.json?pages_run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$RUNNER_TEMP/live-house.json" &&
                cmp -s "$staged" "$RUNNER_TEMP/live-house.json" &&
                curl -fsS --max-time 15 "$site/games/wow-daily.json?pages_run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$RUNNER_TEMP/live-wow.json" &&
+               curl -fsS --max-time 15 "$site/games/wow-profile.json?pages_run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$RUNNER_TEMP/live-profile.json" &&
+               cmp -s "$RUNNER_TEMP/pages/games/wow-profile.json" "$RUNNER_TEMP/live-profile.json" &&
                cmp -s "$RUNNER_TEMP/pages/games/wow-daily.json" "$RUNNER_TEMP/live-wow.json"; then
               node --input-type=module - "$staged" <<'JS'
           import { readFileSync } from 'node:fs';

@@ -127,3 +127,28 @@
   padding-block: 10px; margin-bottom: 16px; border-block: 1px solid var(--line);
 }
 .cd-ranking strong { text-align: right; }
+
+#roster { font-size:.9rem; line-height:1.6; overflow-wrap:anywhere; padding:12px 0; font-variant-numeric:tabular-nums; }
+#roster .roster-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:8px 0; }
+#roster :is(button,.btn,input,select) { min-width:0; max-width:100%; min-height:42px; border:1px solid #b7c6b6; border-radius:8px; padding:7px 10px; background:var(--surface); color:var(--green); font:inherit; }
+#roster [aria-pressed=true] { color:white; background:var(--green); }
+#roster input { flex:1 1 170px; }
+#roster details { margin:12px 0; border:1px solid var(--line); border-radius:10px; padding:0 12px; background:var(--surface); }
+#roster summary { font-weight:750; padding:12px 0; }
+#roster article { border-top:1px solid var(--line); padding:10px 0; }
+#roster ul { margin:6px 0 14px; padding-inline-start:19px; }
+#roster p { margin:8px 0; }
+#roster .cd-stats { margin:8px 0; }
+#roster .cd-stats > div { background:#f5f7f2; min-width:0; }
+#roster canvas { display:block; width:100%; height:215px; touch-action:pan-y; }
+#roster .cd-legend { margin-block:8px; }
+#roster output { display:block; padding:6px 10px; border-radius:6px; background:#f1f5ee; }
+@media(max-width:700px) {
+  #roster { font-size:.82rem; }
+  #roster details { padding-inline:8px; }
+  #roster .roster-bar .roster-bar { margin:0; gap:4px; }
+}
+#roster .recipe-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr)); gap:0 18px; }
+#roster .recipe-grid article { display:flex; flex-direction:column; gap:3px; }
+#roster .recipe-grid .roster-bar { margin-top:auto; padding-top:6px; justify-content:space-between; }
+#roster .recipe-grid .roster-bar span { flex:1 1 130px; }

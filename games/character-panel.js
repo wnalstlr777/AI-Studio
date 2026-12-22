@@ -1,0 +1,258 @@
+import {appRoot} from '../ota/location.js';
+import {chart} from './cooldown-chart.js';
+import {dayLabel,kstDay,percent} from './cooldown-trends.js';
+import {economy,gold,growth,skillKey,statNames} from './character-analysis.js';
+
+const root = document.querySelector('#wow-characters');
+const access = document.querySelector('#roster-access');
+const status = document.querySelector('#roster-status');
+const view = document.querySelector('#roster-view');
+const first = '잠만 요';
+const date = at => new Date(at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'})+' KST';
+let feed,market,api,account,selected=first,dispose,period=30,metric='레벨',busy=false;
+let crafts = {};
+try {crafts=JSON.parse(localStorage.getItem('forever-crafts') || '{}') ?? {};} catch {}
+function el(tag,text,cls) {
+  const node=document.createElement(tag);
+  if (text!=null) node.textContent=text;
+  if (cls) node.className=cls;
+  return node;
+}
+function button(text,fn,pressed) {
+  const b=el('button',text,'btn');
+  b.type='button';
+  b.onclick=fn;
+  if (pressed!=null) b.setAttribute('aria-pressed',pressed);
+  return b;
+}
+function section(title,open=false) {
+  const box=el('details',null,'menu-disclosure');
+  box.open=open;
+  box.append(el('summary',title));
+  view.append(box);
+  return box;
+}
+function list(box,lines) {
+  const ul=el('ul');
+  for (const text of lines) ul.append(el('li',text));
+  box.append(ul);
+}
+function bar(...children) {
+  const node=el('div',null,'roster-bar');
+  node.append(...children);
+  return node;
+}
+function cards(box,entries) {
+  const wrap=el('div',null,'cd-stats');
+  for (const [label,value] of entries) {
+    const cell=el('div',label);
+    cell.append(el('strong',value ?? '미제공'));
+    wrap.append(cell);
+  }
+  box.append(wrap);
+}
+
+function controls() {
+  access.replaceChildren();
+  const refresh=button(account?.configured?'캐릭터 갱신':'공개 기록 새로고침',()=>reload(true));
+  if (!api) {
+    const link=el('a','AI BRAIN 연결','btn');
+    link.href='#brain';
+    access.append(bar(refresh,link),el('p','공개 전정실 기록은 자동 갱신됩니다. 추가 캐릭터는 개인 서버에 연결해 등록하세요.','muted'));
+  } else if (account?.configured) {
+    const input=el('input');
+    input.placeholder='캐릭터 이름';
+    input.required=true;
+    input.maxLength=36;
+    input.autocomplete='off';
+    input.setAttribute('aria-label','캐릭터 이름');
+    const form=el('form',null,'roster-bar');
+    form.append(input,el('button','등록','btn'),refresh);
+    form.onsubmit=e=>{e.preventDefault();command({action:'register',name:input.value});};
+    access.append(form);
+  } else access.append(refresh,el('p','개인 서버의 Battle.net 연결 상태를 확인하세요.','muted'));
+}
+
+async function command(data) {
+  if (!api || busy) return;
+  const active=api;
+  busy=true;
+  status.textContent='개인 서버 확인 중';
+  try {
+    const result=await active(data);
+    if (api!==active) return;
+    account=result;
+    if (data.action==='register') selected=result.profiles.find(p=>p.days &&
+      p.name===data.name.trim().toLowerCase().replace(/[ -]+/g,' '))?.name ?? selected;
+    if (data.action==='remove') selected=result.main;
+    if (data.action==='list' && !view.children.length) selected=result.main;
+    status.textContent='';
+    controls();
+    render();
+  } catch {
+    if (api===active) status.textContent='요청 실패 · 캐릭터 이름, 중복 등록 또는 서버 상태를 확인하세요. 기존 기록은 유지됩니다.';
+  } finally { if (api===active) busy=false; }
+}
+
+async function reload(manual=false) {
+  if (!root.open) return;
+  if (api) await command(manual && account?.configured ? {action:'refresh',name:selected} : {action:'list'});
+  try {
+    const res=await fetch(new URL('games/wow-profile.json',appRoot(import.meta.url)),
+      {credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(15000)});
+    if (!res.ok) throw Error();
+    const next=await res.json();
+    if (next.name!==first || !next.days?.length || !next.days.every(d=>d.name===first)) throw Error();
+    if (!feed || next.days.at(-1).at>=feed.days.at(-1).at) feed=next;
+    if (!api) status.textContent='';
+  } catch {
+    if (!api) status.textContent=feed?'공개 기록 갱신 지연 · 이전 자료 유지':'공개 전정실 기록 수집 대기';
+  }
+  render();
+}
+
+export function characterSession(next) {
+  api=next;
+  account=null;
+  selected=first;
+  busy=false;
+  metric='레벨';
+  status.textContent='';
+  view.replaceChildren();
+  controls();
+  dispose?.();
+  if (root.open) reload();
+}
+export function characterMarket(next,offline) {
+  if (next) market=next;
+  if (offline && market?.cooldown) market={...market,cooldown:{...market.cooldown,delayed:true}};
+  if (root.open) render();
+}
+
+function growthChart(profile) {
+  const box=section('성장 기록',true);
+  const days=new Map(profile.days.map(d=>[kstDay(d.at),d]));
+  const current=profile.days.at(-1);
+  const end=kstDay(current.at);
+  const options=new Map([['레벨',d=>d.level],['평균 아이템 레벨',d=>d.average]]);
+  for (const key of Object.keys(current.stats)) options.set(statNames[key],d=>d.stats[key]);
+  for (const skill of current.professions) options.set(skillKey(skill),d=>
+    d.professions.find(s=>skillKey(s)===skillKey(skill))?.rank);
+  if (!options.has(metric)) metric='레벨';
+  const select=el('select');
+  select.setAttribute('aria-label','성장 지표');
+  for (const label of options.keys()) select.add(new Option(label,label));
+  select.value=metric;
+  const plot=el('div');
+  const tabs=bar(...[7,30,90].map(n=>button(n+'일',()=>{period=n;draw();},period===n)));
+  function draw() {
+    dispose?.();
+    plot.replaceChildren();
+    for (const b of tabs.children) b.setAttribute('aria-pressed',b.textContent===period+'일');
+    const value=options.get(metric);
+    dispose=chart(plot,[[metric,day=>days.has(day)?value(days.get(day)):null]],end-period+1,end,null,metric);
+    if (current.average==null && metric==='평균 아이템 레벨') plot.append(el('p','장비 레벨 미제공 · 추정하지 않습니다.'));
+    const changes=el('details');
+    changes.append(el('summary','기간 내 변경 내역'));
+    for (let i=profile.days.length-1;i>0;i--) {
+      const d=profile.days[i], prev=profile.days[i-1];
+      if (kstDay(d.at)<=end-period) break;
+      changes.append(el('strong',dayLabel(kstDay(prev.at))+' → '+dayLabel(kstDay(d.at))));
+      list(changes,growth(d,prev));
+    }
+    if (changes.childElementCount===1) changes.append(el('p','비교할 이전 기록이 없습니다.'));
+    plot.append(changes);
+  }
+  select.onchange=()=>{metric=select.value;draw();};
+  box.append(bar(select,tabs),plot);
+  draw();
+}
+
+function recordCraft(group,undo) {
+  if (account) return command({action:'craft',name:selected,group,undo});
+  if (undo) delete crafts[group]; else crafts[group]=Date.now();
+  try {localStorage.setItem('forever-crafts',JSON.stringify(crafts));}
+  catch {status.textContent='이 기기에 저장할 수 없습니다.';}
+  render();
+}
+
+function render() {
+  dispose?.();
+  const opened=new Map([...view.querySelectorAll(':scope > details')].map(d=>[d.firstChild.textContent,d.open]));
+  view.replaceChildren();
+  const profiles=new Map();
+  if (feed) profiles.set(first,{...feed,crafts});
+  for (const p of account?.profiles ?? []) {
+    const existing=profiles.get(p.name);
+    if (existing) {
+      const days=new Map();
+      for (const d of [...existing.days,...(p.days ?? [])].sort((a,b)=>a.at.localeCompare(b.at))) days.set(kstDay(d.at),d);
+      profiles.set(p.name,{...p,days:[...days.values()],crafts:p.crafts ?? crafts});
+    } else if (p.days) profiles.set(p.name,p);
+  }
+  if (!profiles.size) return;
+  if (!profiles.has(selected)) selected=profiles.keys().next().value;
+  const main=account?.main ?? first;
+  const data=economy([...profiles.values()],market);
+  const {p,profile,rows,tasks,changes}=data.find(d=>d.p.name===selected);
+  view.append(bar(...data.map(({p})=>button((p.name===main?'본캐 · ':'부캐 · ')+p.name,()=>{
+    selected=p.name;metric='레벨';render();
+  },p.name===selected))));
+  if (account) {
+    const actions=bar();
+    if (selected!==main) actions.append(button('본캐 지정',()=>command({action:'main',name:selected})));
+    if (selected!==first) actions.append(button('등록 삭제',()=>{
+      if (confirm('개인 서버에 저장된 이 캐릭터의 성장 이력과 제작 기록을 삭제할까요?')) command({action:'remove',name:selected});
+    }));
+    view.append(actions);
+  }
+  view.append(el('p',(profile.failedAt?'갱신 지연 · ':'')+'마지막 갱신 '+date(p.at)+' · '+(p.name===first?'공개 전정실':'개인 서버'),'muted'));
+  const active=p.groups.find(g=>g.active)?.specs.filter(s=>s.points>0).map(s=>s.name+' '+s.points).join(' · ');
+  cards(view,[['직업',p.job],['레벨',p.level],['활성 특성',active || '미확인'],['평균 아이템 레벨',p.average]]);
+  const covered=data.filter(d=>d.daily!=null);
+  const total=key=>covered.length?gold(covered.reduce((n,d)=>n+d[key],0)):'산정 보류';
+  const briefing=section('히나의 오늘 할 일',true);
+  list(briefing,tasks);
+  briefing.append(el('strong','최근 성장 변화'));
+  list(briefing,changes);
+  const plan=section('전문기술과 제작 수익',true);
+  cards(plan,p.professions.map(s=>[s.tier===s.name?s.name:skillKey(s),(s.rank??'—')+' / '+(s.max??'—')]));
+  plan.append(el('p','확인된 수익 합계 · '+covered.length+'/'+data.length+'명 · 하루 '+total('daily')+' · 30일 '+total('monthly'),'cd-total'));
+  list(plan,data.map(d=>d.p.name+' · 하루 '+gold(d.daily)+' · 30일 '+gold(d.monthly)));
+  plan.append(el('p','습득 제작법과 숙련 조건이 확인된 흑자 품목 중 공유 쿨타임별 한 건만 합산합니다. 재료·도구 및 실제 대기 시간은 게임에서 확인하세요.','muted'));
+  if (!rows.length) plan.append(el('p','경매장 시세 수집 대기'));
+  const grid=el('div',null,'recipe-grid');
+  plan.append(grid);
+  for (const r of rows) {
+    const item=el('article');
+    item.append(el('strong',r.name+' · '+r.status),el('div',r.skill+' '+(r.rankNow??'—')+' / '+r.rank+' · '+r.hours+'시간'),
+      el('div','원가 '+gold(r.cost)+' · 순이익 '+gold(r.profit)+' · 하루 '+gold(r.daily)),
+      el('div','7일 대비 시세 '+percent(r.priceChange)+' · 순이익 변화 '+gold(r.profitChange),'muted'));
+    const undo=Boolean(r.until && r.waiting);
+    item.append(bar(el('span',r.until?(r.waiting?'다음 제작 ':'기록상 대기 종료 ')+date(r.until):'수동 기록 없음'),
+      button(undo?'기록 취소':'방금 제작',()=>recordCraft(r.group,undo))));
+    grid.append(item);
+  }
+  growthChart(profile);
+  const gear=section('장비와 능력치');
+  cards(gear,Object.entries(p.stats).map(([k,v])=>[statNames[k],v]));
+  for (const i of p.equipment) {
+    const line=el('article');
+    line.append(el('strong',(i.label??i.slot)+' · '+i.name+(i.level?' · '+i.level:'')),
+      el('div',i.enchants.map(e=>e.text || e.key).join(' · ') || '마법부여 표시 없음','muted'));
+    gear.append(line);
+  }
+  const spec=section('특성 구성');
+  for (const [index,g] of p.groups.entries()) {
+    spec.append(el('strong','구성 '+(index+1)+(g.active?' · 활성':'')));
+    for (const s of g.specs) {
+      spec.append(el('p',s.name+' · '+(s.points??'—')+'점'));
+      list(spec,s.talents.map(t=>t.name+' '+(t.rank??'')));
+    }
+  }
+  for (const d of view.querySelectorAll(':scope > details')) d.open=opened.get(d.firstChild.textContent)??d.open;
+}
+controls();
+root.addEventListener('toggle',()=>reload());
+if (root.open) reload();
+setInterval(()=>{if (!document.hidden && root.open && !access.contains(document.activeElement)) reload();},15*60000);

@@ -1,3 +1,4 @@
+import {characterStore} from './characters.js';
 import { collectApply } from '../scripts/house-api.mjs';
 import { dayInKorea,shiftDay } from '../house/data.js';
 import { Studio } from './studio.js';
@@ -21,10 +22,11 @@ function matches(value,key) {
   const a=Buffer.from(value ?? ''),b=Buffer.from('Bearer '+key);
   return a.length===b.length && timingSafeEqual(a,b);
 }
-export function service(brain,{token,hook,origin=new URL(site).origin,studio,interval=900000}) {
+export function service(brain,{token,hook,origin=new URL(site).origin,studio,characters=characterStore(brain.db),interval=900000}) {
   if (!token || token.length<32 || token===hook) throw Error('별도 32자 이상 관리 토큰 필요');
   let next;
   function tick() {
+    characters.tick().catch(()=>{});
     next=new Date(Date.now()+interval).toISOString();
     return studio?studio.tick():brain.tick();
   }
@@ -51,6 +53,7 @@ export function service(brain,{token,hook,origin=new URL(site).origin,studio,int
         if (buf.length>24000) return reply(413);
       }
       const data=JSON.parse(buf);
+      if (req.url==='/characters') return reply(200,await characters.command(data));
       if (studio && req.url==='/studio') {
         if (data.action==='direct') studio.direct(data.instruction);
         else if (data.action==='decide') studio.decide(data);

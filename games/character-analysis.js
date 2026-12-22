@@ -1,0 +1,85 @@
+import {kstDay,change,percent,timeline} from './cooldown-trends.js';
+import {cooldownWinners} from './market-data.js';
+
+export const statNames = {health:'생명력',power:'자원',strength:'힘',agility:'민첩',intellect:'지능',
+  stamina:'체력',armor:'방어도',spirit:'정신력',speed:'속도',mastery:'특화',melee_crit:'근접 치명타',
+  melee_haste:'근접 가속',versatility:'유연성'};
+export const gold = n => n == null ? '미확인' : (n/10000).toLocaleString('ko-KR',{maximumFractionDigits:4})+'골드';
+export const skillKey = p => p.name+' · '+(p.tier || '숙련');
+const delta = (a,b) => Number.isFinite(a) && Number.isFinite(b) ? a-b : null;
+const sign = n => (n>0?'+':'')+Number(n.toFixed(2));
+const enchantKey = item => item.enchants.map(e=>e.key ?? e.text).sort().join('|');
+
+export function growth(now,old) {
+  if (!old) return ['비교할 이전 기록이 없습니다.'];
+  const edits = [];
+  for (const [key,label] of [['level','레벨'],['average','평균 아이템 레벨']]) {
+    const d = delta(now[key],old[key]);
+    if (d) edits.push(label+' '+sign(d));
+  }
+  for (const p of now.professions) {
+    const d = delta(p.rank,old.professions.find(x=>skillKey(p)===skillKey(x))?.rank);
+    if (d) edits.push(p.name+' '+sign(d));
+  }
+  const slots = new Set([...now.equipment,...old.equipment].map(i=>i.slot));
+  for (const slot of slots) {
+    const a = now.equipment.find(i=>i.slot===slot), b = old.equipment.find(i=>i.slot===slot);
+    const name = a?.label ?? b?.label ?? slot;
+    if (a?.item!==b?.item) edits.push(name+' · '+(b?.name ?? '미착용')+' → '+(a?.name ?? '미착용'));
+    if (a && b && enchantKey(a)!==enchantKey(b)) {
+      const text = i => i.enchants.map(e=>e.text || e.key).join(', ') || '표시 없음';
+      edits.push(name+' 마법부여 · '+text(b)+' → '+text(a));
+    }
+  }
+  const changes = Object.entries(now.stats).flatMap(([key,value])=>{
+    const d = delta(value,old.stats[key]);
+    return d ? [statNames[key]+' '+sign(d)] : [];
+  });
+  if (changes.length) edits.push('동일 기간 능력치 변화 · '+changes.join(', ')+' (장비만의 효과는 확인 불가)');
+  return edits.length ? edits : ['비교 가능한 항목에서 변화가 없습니다.'];
+}
+
+export function economy(profiles,market,now=Date.now()) {
+  const series = market?.cooldown && timeline(market);
+  const fresh = series && !market.cooldown.delayed && Math.abs(now-Date.parse(market.observedAt))<36*3600000;
+  const end = series && kstDay(market.observedAt);
+  return profiles.map(profile=>{
+    const p = profile.days.at(-1);
+    const rows = (market?.cooldown?.rows ?? []).map(r=>{
+      const skills = p.professions.filter(s=>s.name===r.skill);
+      const known = skills.find(s=>s.recipes?.some(n=>n===r.name || n.endsWith(': '+r.name)));
+      const skill = known ?? (skills.length===1 ? skills[0] : null);
+      const rank = skill?.rank;
+      const ready = Boolean(known && rank>=r.rank);
+      const status = !skills.length ? '전문기술 미확인' : rank==null ? '숙련도 미확인' :
+        rank<r.rank ? '추가 육성 +'+(r.rank-rank) : !known ? '숙련 충족 · 제작법 확인 필요' : '숙련·제작법 충족';
+      const start = profile.crafts?.[r.group];
+      const until = start ? start+r.hours*3600000 : null;
+      const past = series.get(r.id)?.get(end-7);
+      return {...r,rankNow:rank,ready,status,until,waiting:until>now,
+        priceChange:change(r.sale,past?.sale),profitChange:delta(r.profit,past?.profit)};
+    }).sort((a,b)=>(b.daily ?? -Infinity)-(a.daily ?? -Infinity));
+    const usable = fresh && !profile.failedAt && Math.abs(now-Date.parse(p.at))<36*3600000;
+    const winners = [...cooldownWinners(rows.filter(r=>r.ready)).values()];
+    const sum = key => usable && winners.length ? winners.reduce((n,r)=>n+r[key],0) : null;
+    const tasks = [];
+    if (!usable) tasks.push('캐릭터와 경매장 최신 기록을 확인하세요. 수익 합산을 보류합니다.');
+    else {
+      for (const r of winners) if (!r.waiting) tasks.push(r.name+' 제작 검토 · 하루 '+gold(r.daily)+
+        (r.until ? ' · 기록상 대기 종료' : ' · 게임에서 남은 시간 확인'));
+      const train = rows.find(r=>r.rankNow!=null && r.rankNow<r.rank && r.daily>0);
+      if (train) tasks.push(train.skill+' '+train.rankNow+' → '+train.rank+' 목표 · '+train.name+' 제작법 확인');
+      const best = rows.find(r=>r.daily>0);
+      if (best) tasks.push('전체 최고 하루 수익 후보 · '+best.name+' '+gold(best.daily)+' · '+best.status);
+      for (const r of rows) if (Math.abs(r.priceChange)>=20) tasks.push(r.name+' 7일 전 대비 '+percent(r.priceChange)+' · 시세 급변 주의');
+    }
+    const old = profile.days.at(-2);
+    const lost = p.equipment.filter(i=>!i.enchants.length && old?.equipment.some(j=>j.slot===i.slot && j.enchants.length));
+    const lowest = p.equipment.filter(i=>i.level>0).sort((a,b)=>a.level-b.level)[0];
+    if (lost.length) tasks.push('마법부여 우선 확인 · 이전에 표시된 '+lost.map(i=>i.label).join(', '));
+    else tasks.push('마법부여 누락 판정 근거 부족 · 표시 없는 부위는 게임에서 확인하세요.');
+    if (lowest) tasks.push('낮은 장비 레벨부터 비교 · '+lowest.name+' ('+lowest.level+')');
+    else tasks.push('장비 레벨 미제공 · 교체 우선순위 판단 보류');
+    return {profile,p,rows,tasks,daily:sum('daily'),monthly:sum('monthly'),changes:growth(p,old)};
+  });
+}

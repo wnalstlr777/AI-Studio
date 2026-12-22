@@ -13,7 +13,9 @@ function el(tag, text, cls) {
   return node;
 }
 
-function chart(parent, lines, start, end, points) {
+export function chart(parent, lines, start, end, points, metric) {
+  const unit = metric ? '수치' : '골드';
+  const format = metric ? n => n == null ? '—' : n.toLocaleString('ko-KR') : gold;
   const data = lines.map(([label,read], i) => ({
     label, color:colors[i] ?? 'hsl(' + i*137.5%360 + ' 60% 34%)',
     values:Array.from({length:end-start+1}, (_,j) => read(start+j))
@@ -31,7 +33,7 @@ function chart(parent, lines, start, end, points) {
   }
   const canvas = el('canvas');
   canvas.tabIndex = 0;
-  canvas.setAttribute('aria-label','일별 골드 차트. 좌우 방향키로 날짜 선택');
+  canvas.setAttribute('aria-label','일별 '+(metric || unit)+' 차트. 좌우 방향키로 날짜 선택');
   const info = el('output');
   parent.append(canvas,info);
   const ctx = canvas.getContext('2d');
@@ -59,12 +61,12 @@ function chart(parent, lines, start, end, points) {
     ctx.textAlign = 'right';
     for (let i=0;i<=4;i++) {
       const n = max-(max-min)*i/4;
-      ctx.fillText(String(+(n/10000).toPrecision(4)),left-7,y(n)+4,left-9);
+      ctx.fillText(String(+(n/(metric ? 1 : 10000)).toPrecision(4)),left-7,y(n)+4,left-9);
       ctx.fillStyle = '#dbe3db';
       ctx.fillRect(left,y(n),w-left-right,1);
       ctx.fillStyle = '#526154';
     }
-    ctx.fillText('골드',left-7,10);
+    ctx.fillText(unit,left-7,10);
     ctx.textAlign = 'left';
     ctx.fillText(dayLabel(start),left,204);
     ctx.textAlign = 'right';
@@ -87,7 +89,7 @@ function chart(parent, lines, start, end, points) {
     ctx.fillStyle = '#52615499';
     ctx.fillRect(x(cursor-start),top,1,bottom-top);
     const point = points?.get(cursor);
-    const details = data.map(l => l.label + ' ' + gold(l.values[cursor-start]));
+    const details = data.map(l => l.label + ' ' + format(l.values[cursor-start]));
     if (point) details.push('최저 ' + gold(point.low),'최고 ' + gold(point.high),
       '마지막 ' + gold(point.last),'등록 수량 ' + point.listed,'수수료 ' + gold(point.fee));
     info.textContent = dayLabel(cursor) + ' · ' + (data.some(l => l.label !== '손익분기점' &&
