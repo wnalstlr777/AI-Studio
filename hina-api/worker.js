@@ -7,6 +7,8 @@ const origin='https://hina-api.wnalstlr777.workers.dev';
 const callback='/oauth/battle-net/callback';
 const dashboard='https://wnalstlr777.github.io';
 const pages='https://wnalstlr777.github.io/AI-Studio';
+const game=state=>pages+'/?wow='+state+'#wow-characters';
+const go=location=>new Response(null,{status:303,headers:{...headers,Location:location}});
 const cookie='__Host-hina';
 const random=()=>crypto.randomUUID()+crypto.randomUUID();
 const headers={'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer',
@@ -26,9 +28,9 @@ export class PrivateRoster extends DurableObject {
     super(ctx,env);
     this.db=ctx.storage;
   }
-  async start(state,pair='') {
+  async start(state,pair='',inGame=false) {
     const until=Date.now()+600000;
-    await this.db.put('pending',{state,until,pair});
+    await this.db.put('pending',{state,until,pair,inGame});
     await this.db.setAlarm(until);
   }
   async consume(state) {
@@ -176,8 +178,14 @@ export class PrivateRoster extends DurableObject {
     if (action==='craft' && id && typeof group==='string') await this.character(id.id,id.owner).craft(group,undo);
     const profiles=[];
     for (const [expected,uid,owner] of entries) {
-      const p=await this.character(uid,owner).read();
-      if (p?.name===expected) profiles.push(p);
+      try {
+        const p=await this.character(uid,owner).read();
+        if (p?.name===expected) profiles.push(p);
+      } catch {
+        status.state='partial';
+        status.errors??=[];
+        status.errors.push({name:expected,stage:'저장 기록 읽기'});
+      }
     }
     const main=await this.db.get('main');
     const summaries=await this.db.get('summaries')??entries.map(([name])=>({name}));
@@ -212,6 +220,7 @@ async function panel(req,env) {
   const k=req.headers.get('Cookie')?.match(/(?:^|; *)__Host-hina-panel=([a-f0-9-]{72})(?:;|$)/)?.[1];
   const pair=k && await privateObject(env,'panel:'+k).challenge();
   if (!pair) return out({},401);
+  if (data.action==='probe') return out({ready:data.pair===pair});
   const binding=privateObject(env,'pair:'+pair);
   const key=await binding.target();
   if (!key) return out({},401);
@@ -250,7 +259,30 @@ async function route(req,env) {
     return feed.ok?new Response(feed.body,{headers:{...headers,'Content-Type':'application/json'}}):json({},503);
   }
   if (!configured || url.origin!==origin) return message(503,'서버 설정을 확인해 주세요.');
-  if (p==='/dashboard') return panel(req,env);
+  if (p==='/dashboard') {
+    try { return await panel(req,env); }
+    catch {
+      return Response.json({error:'roster'},{status:503,headers:{...headers,
+        'Access-Control-Allow-Origin':dashboard,'Access-Control-Allow-Credentials':'true'}});
+    }
+  }
+  // A cross-site form POST cannot carry a SameSite=Lax login cookie.
+  // Commit a first-party document before submitting to /connect. Never put
+  // the one-use challenge in a URL, a browser log or a return parameter.
+  if (p==='/handoff') {
+    if (req.method!=='POST' || req.headers.get('Origin')!==dashboard) return message(403,'히나의 내 캐릭터에서 시작해 주세요.');
+    const pair=(await req.formData()).get('pair');
+    if (typeof pair!=='string' || !/^[a-f0-9-]{72}$/.test(pair)) return go(game('expired'));
+    return new Response(`<!doctype html><html lang="ko"><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      <title>히나 · 계정 확인</title><link rel="stylesheet" href="/account.css">
+      <main><h1>Battle.net 계정 확인 중</h1>
+      <p>기존 동의가 유효하면 히나의 내 캐릭터로 돌아갑니다.</p>
+      <form action="/connect" method="post"><input type="hidden" name="pair" value="${pair}">
+      <input type="hidden" name="mode" value="game"><button>계속하기</button></form>
+      <a href="${game('cancelled')}">히나로 돌아가기</a></main><script src="/handoff.js"></script></html>`,
+      {headers:{...headers,'Referrer-Policy':'same-origin','Content-Type':'text/html; charset=utf-8'}});
+  }
   const key=req.headers.get('Cookie')?.match(/(?:^|; *)__Host-hina=([a-f0-9-]{72})(?:;|$)/)?.[1];
   const session=key && privateObject(env,'session:'+key);
   if (req.method==='GET' && p===callback) {
@@ -258,14 +290,15 @@ async function route(req,env) {
     if (!pending)
       return message(400,'로그인 요청이 만료됐거나 쿠키를 확인하지 못했습니다. 같은 브라우저에서 히나 첫 화면으로 돌아가 다시 로그인하세요.');
     const code=url.searchParams.get('code');
-    if (!code || url.searchParams.has('error')) return redirect('/?auth=denied');
+    if (!code || url.searchParams.has('error')) return redirect(pending.inGame?game('denied'):'/?auth=denied');
     try {
       const grant=await exchangeCode(env.WOW_CLIENT_ID,env.WOW_CLIENT_SECRET,env.WOW_REDIRECT_URI,code);
       const next=random();
       await privateObject(env,'session:'+next).open(grant);
-      if (pending.pair) await privateObject(env,'pair:'+pending.pair).pairTo(next);
-      return redirect(pending.pair?'/complete':'/',next,Math.floor(grant.expires_in));
-    } catch { return redirect('/?auth=error'); }
+      const paired=pending.pair && await privateObject(env,'pair:'+pending.pair).pairTo(next);
+      const dest=pending.inGame?game(paired?'return':'expired'):pending.pair?'/complete':'/';
+      return redirect(dest,next,Math.floor(grant.expires_in));
+    } catch { return redirect(pending.inGame?game('exchange'):'/?auth=error'); }
   }
   if (req.method!=='POST' || req.headers.get('Origin')!==origin)
     return message(403,'로그인 요청 출처를 확인하지 못했습니다. 기본 브라우저에서 히나 첫 화면을 새로고침한 뒤 다시 시도하세요.');
@@ -277,18 +310,20 @@ async function route(req,env) {
     return json({linked:true});
   }
   if (p==='/login' || p==='/connect') {
-    let pair='';
+    let pair='',inGame=false;
     if (p==='/connect') {
-      pair=(await req.formData()).get('pair');
+      const form=await req.formData();
+      pair=form.get('pair');
+      inGame=form.get('mode')==='game';
       if (typeof pair!=='string' || !/^[a-f0-9-]{72}$/.test(pair)) return json({},400);
       if (session && await session.grant()) {
-        if (!await privateObject(env,'pair:'+pair).pairTo(key)) return message(400,'연결 요청이 만료되었습니다.');
-        return new Response(null,{status:303,headers:{...headers,Location:'/complete'}});
+        if (!await privateObject(env,'pair:'+pair).pairTo(key)) return inGame?go(game('expired')):message(400,'연결 요청이 만료되었습니다.');
+        return go(inGame?game('return'):'/complete');
       }
     }
     if (session) await session.close();
     const next=random(),state=random();
-    await privateObject(env,'session:'+next).start(state,pair);
+    await privateObject(env,'session:'+next).start(state,pair,inGame);
     return redirect(loginUrl(env.WOW_CLIENT_ID,env.WOW_REDIRECT_URI,state).href,next,600);
   }
   if (p==='/unlink') {

@@ -180,3 +180,4 @@
   #roster .account-roster button span:nth-child(2) {grid-row:2;font-size:.82rem}
   #roster .account-roster button span:last-child {grid-area:1/2/3/3}
 }
+#roster-status:not(:empty) {margin:8px 0;padding:10px 12px;background:#edf3e9;color:#274d36;border-radius:8px}

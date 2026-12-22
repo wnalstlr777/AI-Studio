@@ -36,7 +36,7 @@ try {
   const codes=[];
   ctx.on('response',r=>{
     const u=new URL(r.url());
-    if (u.origin===origin && ['/dashboard','/connect','/connect.js'].includes(u.pathname))
+    if (u.origin===origin && ['/dashboard','/connect','/handoff','/handoff.js'].includes(u.pathname))
       codes.push(r.request().method()+' '+u.pathname+' '+r.status());
   });
   await ctx.route(origin+'/connect',async route=>{
@@ -51,15 +51,15 @@ try {
     await page.goto('https://wnalstlr777.github.io/AI-Studio/#wow-characters',{waitUntil:'domcontentloaded'});
     const open=page.getByRole('button',{name:'Battle.net 계정 연결',exact:true});
     await open.waitFor({timeout:12000});
-    step='popup';
-    const [popup]=await Promise.all([page.waitForEvent('popup',{timeout:10000}),open.click()]);
-    step='pairing';
-    await popup.getByText('OAuth redirect reached').waitFor({timeout:15000});
+    step='same-tab handoff';
+    await open.click();
+    await page.getByText('OAuth redirect reached').waitFor({timeout:20000});
+    assert.equal(ctx.pages().length,1);
     assert.ok(provider);
     step='partitioned cookie';
     const cookie=(await ctx.cookies()).find(c=>c.name==='__Host-hina-panel');
     assert.ok(cookie?.httpOnly && cookie.secure && cookie.sameSite==='None');
-    console.log('::notice::GAME dashboard, credentialed panel cookie and consent popup verified');
+    console.log('::notice::GAME dashboard, credentialed panel cookie and same-tab consent verified');
   } catch {
     console.log('::error::Panel check stage '+step+' POST '+posted+' · '+codes.slice(0,12).join(', '));
     process.exitCode=1;

@@ -37,6 +37,7 @@ try {
       if (req.method()==='OPTIONS') return r.fulfill({status:204,headers});
       const action=req.postDataJSON().action;
       if (action==='begin') return r.fulfill({headers,json:{pair:'a'.repeat(72)}});
+      if (action==='probe') return r.fulfill({headers,status:401,json:{}});
       if (width===320 && path==='/dashboard') return r.fulfill({status:401,headers,json:{}});
       if (action==='unlink') {connected=false;return r.fulfill({headers,json:{}});}
       if (!connected) return r.fulfill({status:401,headers,json:{}});
@@ -50,6 +51,7 @@ try {
     await page.goto(site+'/AI-Studio/');
     const click=name=>page.getByRole('button',{name,exact:true}).click();
     await click('Battle.net 계정 연결');
+    await click('연결 창으로 조회');
     await page.getByText(/상세 0\/7명/).waitFor();
     if (width===320) await page.getByText(/브라우저의 연결 창/).waitFor();
     else assert.equal(await page.getByText(/브라우저의 연결 창/).count(),0);

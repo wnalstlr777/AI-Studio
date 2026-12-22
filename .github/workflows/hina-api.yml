@@ -20,6 +20,12 @@ jobs:
       - run: node --test brain/characters.test.js games/bis.test.js games/wow-market.test.js
       - run: npm ci --prefix hina-api --no-audit --no-fund
       - run: npm test --prefix hina-api
+      - name: Exercise first login, re-entry and blocked cookies before release
+        run: |
+          npm install --no-audit --no-fund --package-lock=false
+          export DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)"
+          node hina-api/session-check.cjs
+          node hina-api/panel-check.mjs
       - name: Deploy only hina-api and preserve dashboard variables
         working-directory: hina-api
         env:
@@ -35,6 +41,4 @@ jobs:
         run: node hina-api/verify.mjs
       - name: Check login form from the deployed document in Chromium
         run: |
-          npm install --no-audit --no-fund --package-lock=false
-          DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" node hina-api/panel-check.mjs
           DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" node hina-api/login-check.mjs

@@ -13,13 +13,17 @@ const date = at => new Date(at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',da
 let feed,market,api,account,selected=first,dispose,period=30,metric='레벨',busy=false;
 let disposeBis,brainApi,pollTimer,pairTimer,linkWindow;
 const cloudHost='https://hina-api.wnalstlr777.workers.dev';
-let checking=false;
+let checking=false,starting=false,alternate=false;
+const returnCode=new URLSearchParams(location.search).get('wow');
+let returning=returnCode==='return';
+const reasons={denied:'Battle.net에서 동의를 완료하지 못했습니다.',expired:'연결 요청이 만료됐습니다. 다시 연결하세요.',
+  exchange:'Battle.net 인증 응답을 확인하지 못했습니다.',cancelled:'연결을 취소했습니다.'};
 const integrated=location.origin==='https://wnalstlr777.github.io' && !root.dataset.private;
 async function dashboard(data) {
   const res=await fetch(cloudHost+'/dashboard',{method:'POST',credentials:'include',cache:'no-store',
     redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(40000)});
   if (res.status===401) return null;
-  if (!res.ok) throw Error('connection');
+  if (!res.ok) throw Error('HTTP '+res.status);
   return res.json();
 }
 function poll() {
@@ -55,6 +59,7 @@ async function checkCloud(interactive=false,deadline=0) {
     const result=await dashboard({action:'list'});
     if (previous!==api || !root.open) return;
     if (result) {
+      returning=false;
       clearTimeout(pairTimer);
       api=dashboard;
       busy=false;
@@ -64,12 +69,43 @@ async function checkCloud(interactive=false,deadline=0) {
       controls();
       render();
       poll();
+    } else if (returning) {
+      returning=false;
+      offerAlternate('히나에 연결 세션이 전달되지 않았습니다.');
     } else if (Date.now()<deadline) {
       pairTimer=setTimeout(()=>checkCloud(true,deadline),2500);
     } else if (interactive) status.textContent='연동 세션 없음 · Battle.net 계정 연결에서 기존 동의를 확인하거나 로그인하세요.';
-  } catch {
-    if (interactive) status.textContent='연동 서버에 연결할 수 없습니다. 사이트 쿠키 허용 여부를 확인하세요.';
+  } catch (e) {
+    if (returning || interactive) offerAlternate('계정 목록 요청에 실패했습니다. '+(/^HTTP /.test(e.message)?e.message:'네트워크 연결 확인'));
+    returning=false;
   } finally { checking=false; }
+}
+function offerAlternate(reason) {
+  alternate=true;
+  controls();
+  status.textContent=reason+' 아래의 ‘연결 창으로 조회’를 이용하세요.';
+}
+async function navigateCloud() {
+  if (starting) return;
+  starting=true;
+  clearTimeout(pairTimer);
+  status.textContent='브라우저 연결 확인 중…';
+  try {
+    const {pair}=await dashboard({action:'begin'});
+    const probe=await dashboard({action:'probe',pair});
+    if (!probe?.ready) return offerAlternate('이 브라우저에서 사이트 간 세션 쿠키를 사용할 수 없습니다.');
+    status.textContent='같은 탭에서 Battle.net 동의를 확인합니다.';
+    const form=el('form');
+    form.method='post';
+    form.action=cloudHost+'/handoff';
+    const field=el('input');
+    field.type='hidden';field.name='pair';field.value=pair;
+    form.append(field);
+    document.body.append(form);
+    form.submit();
+  } catch(e) {
+    offerAlternate('연결 준비 실패 · '+(/^HTTP /.test(e.message)?e.message:'서버 응답 확인 필요'));
+  } finally {starting=false;}
 }
 function popupRequest(command) {
   return new Promise((resolve,reject)=>{
@@ -223,8 +259,8 @@ function controls() {
     if (!root.dataset.private) access.append(el('p','연동 해제 시 자동 수집을 중단하고 기존 성장 기록은 보존합니다.','muted'));
     return;
   }
-  if (integrated) access.append(bar(button('Battle.net 계정 연결',beginCloud),
-    button('연동 상태 확인',()=>checkCloud(true))));
+  if (integrated) access.append(bar(button('Battle.net 계정 연결',navigateCloud),
+    button('연동 상태 확인',()=>checkCloud(true)),...(alternate?[button('연결 창으로 조회',beginCloud)]:[])));
   if (!api) {
     const link=el('a','AI BRAIN 연결','btn');
     link.href='#brain';
@@ -301,7 +337,7 @@ async function command(data) {
 async function reload(manual=false) {
   if (!root.open) return;
   if (!api && integrated) await checkCloud();
-  if (api && api!==viaPopup) await command(manual && account?.configured ? {action:'refresh',name:selected} : {action:'list'});
+  else if (api && api!==viaPopup) await command(manual && account?.configured ? {action:'refresh',name:selected} : {action:'list'});
   if (root.dataset.private) return;
   try {
     const res=await fetch(new URL('games/wow-profile.json',appRoot(import.meta.url)),
@@ -468,6 +504,16 @@ function render() {
     }
   }
   for (const d of view.querySelectorAll(':scope > details')) d.open=opened.get(d.firstChild.textContent)??d.open;
+}
+if (integrated) {
+  access.before(status);
+  status.setAttribute('aria-live','polite');
+  if (returnCode) {
+    const clean=new URL(location.href);
+    clean.searchParams.delete('wow');
+    history.replaceState(history.state,'',clean);
+    status.textContent=returning?'계정 확인 완료 · 캐릭터 목록을 읽고 있습니다.':reasons[returnCode]??'';
+  }
 }
 controls();
 root.addEventListener('toggle',()=>reload());
