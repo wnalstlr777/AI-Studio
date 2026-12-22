@@ -28,6 +28,29 @@ export class PrivateRoster extends DurableObject {
     super(ctx,env);
     this.db=ctx.storage;
   }
+  // Fixed public fixture only. Single-flight, cached across callers and isolates.
+  async checkPublic() {
+    const prior=await this.db.get('check');
+    if (prior && Date.now()-prior.at<hour) return prior;
+    if (!this.checking) this.checking=(async()=>{
+      const check={at:Date.now(),codes:{},valid:false};
+      try {
+        const request=await client(this.env.WOW_CLIENT_ID,this.env.WOW_CLIENT_SECRET);
+        await collectProfile(publicName,async (...args)=>{
+          const key=args[0].split('/')[5]??'summary';
+          try {
+            const response=await request(...args);
+            check.codes[key]=response.status;
+            return response;
+          } catch(e) {check.codes[key]=codeOf(e)??0;throw e;}
+        });
+        check.valid=true;
+      } catch { /* Never expose Battle.net response bodies. */ }
+      await this.db.put('check',check);
+      return check;
+    })().finally(()=>{this.checking=null;});
+    return this.checking;
+  }
   async start(state,pair='',inGame=false,relay=false) {
     const until=Date.now()+600000;
     await this.db.put('pending',{state,until,pair,inGame,relay});
@@ -259,6 +282,8 @@ async function route(req,env) {
     return feed.ok?new Response(feed.body,{headers:{...headers,'Content-Type':'application/json'}}):json({},503);
   }
   if (!configured || url.origin!==origin) return message(503,'서버 설정을 확인해 주세요.');
+  if (req.method==='GET' && p==='/health/profile')
+    return json(await privateObject(env,'public-profile-check-v1').checkPublic());
   if (p==='/dashboard') {
     try { return await panel(req,env); }
     catch {

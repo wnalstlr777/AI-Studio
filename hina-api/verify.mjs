@@ -16,3 +16,9 @@ assert.ok(url.origin==='https://oauth.battle.net' && url.pathname==='/authorize'
   url.searchParams.get('scope')==='wow.profile' && url.searchParams.get('response_type')==='code' &&
   url.searchParams.get('redirect_uri')===origin+'/oauth/battle-net/callback');
 console.log('::notice::hina-api ready, private roster protected and Battle.net consent redirect verified');
+const check=await fetch(origin+'/health/profile',{redirect:'manual',signal:AbortSignal.timeout(60000)});
+if (check.ok) {
+  const {valid,codes}=await check.json();
+  const statuses=['summary','equipment','statistics','specializations','professions'].map(k=>k+' '+(Number(codes?.[k])||'n/a'));
+  console.log('::notice title=Worker KR path::verified '+(valid===true)+' · '+statuses.join(', '));
+} else console.log('::warning::Public KR check unavailable '+check.status);
