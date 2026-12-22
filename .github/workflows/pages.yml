@@ -21,6 +21,7 @@ on:
       - 'scripts/battle-net.mjs'
       - 'scripts/wow-profile.mjs'
       - 'scripts/stage-wow-profile.mjs'
+      - 'scripts/stage-bis.mjs'
       - 'scripts/verify-character-ui.mjs'
       - 'scripts/stage-wow-market.sh'
       - 'scripts/validate-mind-summary.mjs'
@@ -64,7 +65,7 @@ jobs:
           node-version: '22'
       - run: npm install --no-audit --no-fund --package-lock=false
       - run: DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" npm run test:dashboard
-      - run: node --test brain/brain.test.js brain/studio.test.js brain/characters.test.js house/house.test.js games/wow-market.test.js games/profit.test.js
+      - run: node --test brain/brain.test.js brain/studio.test.js brain/characters.test.js house/house.test.js games/wow-market.test.js games/profit.test.js games/bis.test.js
       - name: Verify live HOUSE API responses
         env:
           DATA_GO_KR_API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
@@ -90,7 +91,7 @@ jobs:
       - run: npm install --no-audit --no-fund --package-lock=false
       - name: Verify dashboard menu discoverability
         run: DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" npm run test:dashboard
-      - run: node --test brain/brain.test.js brain/studio.test.js brain/characters.test.js ota/protocol.test.js mind/mind.test.js games/wow-market.test.js games/profit.test.js house/house.test.js
+      - run: node --test brain/brain.test.js brain/studio.test.js brain/characters.test.js ota/protocol.test.js mind/mind.test.js games/wow-market.test.js games/profit.test.js games/bis.test.js house/house.test.js
       - run: node desktop/scripts/validate-asset-manifest.mjs
       - run: node desktop/scripts/validate-asset-manifest.mjs idle-manifest.json
       - uses: actions/configure-pages@v5
@@ -155,6 +156,8 @@ jobs:
                cmp -s "$staged" "$RUNNER_TEMP/live-house.json" &&
                curl -fsS --max-time 15 "$site/games/wow-daily.json?pages_run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$RUNNER_TEMP/live-wow.json" &&
                curl -fsS --max-time 15 "$site/games/wow-profile.json?pages_run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$RUNNER_TEMP/live-profile.json" &&
+               curl -fsS --max-time 15 "$site/games/wow-bis.json?pages_run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$RUNNER_TEMP/live-bis.json" &&
+               cmp -s "$RUNNER_TEMP/pages/games/wow-bis.json" "$RUNNER_TEMP/live-bis.json" &&
                cmp -s "$RUNNER_TEMP/pages/games/wow-profile.json" "$RUNNER_TEMP/live-profile.json" &&
                cmp -s "$RUNNER_TEMP/pages/games/wow-daily.json" "$RUNNER_TEMP/live-wow.json"; then
               node --input-type=module - "$staged" <<'JS'

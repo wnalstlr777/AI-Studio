@@ -1,3 +1,4 @@
+import {tradeIds,patterns} from '../forever-bis.js';
 import raid from './raid.json' with {type:'json'};
 import catalog from './catalog.json' with {type:'json'};
 import drops from './drops.json' with {type:'json'};
@@ -108,7 +109,8 @@ export async function collect(market, previous, observedAt, lookup) {
       candidates.push({...r,name:item?.name ?? r.name,kind:'소모품 제작',skill:'마법부여'});
     }
   }
-  const needed = new Set(Object.keys(materials).map(Number));
+  const needed = new Set([...Object.keys(materials).map(Number),...tradeIds]);
+  for (const recipe of Object.values(patterns)) for (const [id] of recipe.inputs) needed.add(id);
   for (const r of [...candidates,...Object.values(intermediates)]) {
     needed.add(r.id);
     for (const [id] of r.inputs) needed.add(id);
@@ -130,6 +132,6 @@ export async function collect(market, previous, observedAt, lookup) {
   for (const id of Object.keys(materials)) if (books[id]) prices[id] = books[id].tiers[0][0];
   const history = (previous?.history ?? []).filter(p=>p.at < observedAt).slice(-29);
   history.push({at:observedAt,prices});
-  return {build:catalog.build, cache, pending:ids.size-Object.keys(cache).length, materials,
+  return {build:catalog.build, gearVersion:1, cache, pending:ids.size-Object.keys(cache).length, materials,
     names, books, quotes, history, candidates, intermediates, groups:drops.groups};
 }

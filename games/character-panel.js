@@ -1,3 +1,4 @@
+import {bisPanel} from './bis-panel.js';
 import {appRoot} from '../ota/location.js';
 import {chart} from './cooldown-chart.js';
 import {dayLabel,kstDay,percent} from './cooldown-trends.js';
@@ -10,6 +11,7 @@ const view = document.querySelector('#roster-view');
 const first = '잠만 요';
 const date = at => new Date(at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'})+' KST';
 let feed,market,api,account,selected=first,dispose,period=30,metric='레벨',busy=false;
+let disposeBis;
 let crafts = {};
 try {crafts=JSON.parse(localStorage.getItem('forever-crafts') || '{}') ?? {};} catch {}
 function el(tag,text,cls) {
@@ -118,6 +120,7 @@ export function characterSession(next) {
   busy=false;
   metric='레벨';
   status.textContent='';
+  disposeBis?.();
   view.replaceChildren();
   controls();
   dispose?.();
@@ -179,6 +182,7 @@ function recordCraft(group,undo) {
 function render() {
   dispose?.();
   const opened=new Map([...view.querySelectorAll(':scope > details')].map(d=>[d.firstChild.textContent,d.open]));
+  disposeBis?.();
   view.replaceChildren();
   const profiles=new Map();
   if (feed) profiles.set(first,{...feed,crafts});
@@ -215,6 +219,11 @@ function render() {
   list(briefing,tasks);
   briefing.append(el('strong','최근 성장 변화'));
   list(briefing,changes);
+  const bis=section('BiS 장비와 파밍 가이드');
+  if (p.job==='성기사' && p.faction==='HORDE' && p.level===60) {
+    bis.append(el('p','한국 호드 · 보호 성기사 자료 확인 중','muted'));
+    disposeBis=bisPanel(bis,profile,market,briefing);
+  } else bis.append(el('p','현재 검증 범위는 한국 호드 60레벨 보호 성기사입니다.','muted'));
   const plan=section('전문기술과 제작 수익',true);
   cards(plan,p.professions.map(s=>[s.tier===s.name?s.name:skillKey(s),(s.rank??'—')+' / '+(s.max??'—')]));
   plan.append(el('p','확인된 수익 합계 · '+covered.length+'/'+data.length+'명 · 하루 '+total('daily')+' · 30일 '+total('monthly'),'cd-total'));

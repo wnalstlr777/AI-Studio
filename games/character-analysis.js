@@ -1,7 +1,7 @@
 import {kstDay,change,percent,timeline} from './cooldown-trends.js';
 import {cooldownWinners} from './market-data.js';
 
-export const statNames = {health:'생명력',power:'자원',strength:'힘',agility:'민첩',intellect:'지능',
+export const statNames = {defense:'방어 숙련도',dodge:'회피 %',parry:'무기 막기 %',block:'방패 막기 %',melee_hit:'근접 적중 %',expertise:'숙련',spell_power:'주문력',attack_power:'전투력',health:'생명력',power:'자원',strength:'힘',agility:'민첩',intellect:'지능',
   stamina:'체력',armor:'방어도',spirit:'정신력',speed:'속도',mastery:'특화',melee_crit:'근접 치명타',
   melee_haste:'근접 가속',versatility:'유연성'};
 export const gold = n => n == null ? '미확인' : (n/10000).toLocaleString('ko-KR',{maximumFractionDigits:4})+'골드';

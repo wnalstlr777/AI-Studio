@@ -14,7 +14,7 @@ if (response.ok) {
 } else if (response.status !== 404) throw Error('Prior public profile unavailable');
 let result = previous;
 try {
-  if (process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' || !previous?.days.length ||
+  if (process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' || !previous?.days.at(-1)?.faction ||
       Date.now()-Date.parse(previous.days.at(-1).at)>3*3600000) {
     result = record(previous,await collectProfile(publicName));
   }

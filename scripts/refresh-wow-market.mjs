@@ -245,7 +245,7 @@ async function refresh(destination, previousFile) {
   const previous = previousFile ? readMarket(JSON.parse(await readFile(previousFile, 'utf8'))) : undefined;
   if (previous) {
     if ((process.env.GITHUB_EVENT_NAME !== 'schedule' || process.env.WOW_REFRESH_HOURS) && previous.status === 'ready' &&
-        previous.enchant && previous.farm && previous.craft && previous.craftModel === conversionModel && previous.comparedHouses &&
+        previous.enchant?.gearVersion===1 && previous.farm && previous.craft && previous.craftModel === conversionModel && previous.comparedHouses &&
         previous.cooldown?.model === cooldownModel && configured.every(r => previous.cooldown.rows.some(p => p.id === r.id && p.hours === r.hours)) &&
         previous.cooldown.feeBps === feeBps && !previous.cooldown.delayed &&
         Date.now() - Date.parse(previous.observedAt) < interval * hours) {

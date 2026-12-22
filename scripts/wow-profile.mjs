@@ -10,7 +10,7 @@ export function cleanName(value) {
 const number = n => Number.isFinite(n) ? n : null;
 const label = s => typeof s === 'string' ? s.slice(0,160) : null;
 const day = at => Math.floor((Date.parse(at)+32400000)/86400000);
-const stats = ['health','power','strength','agility','intellect','stamina','armor','spirit','speed','mastery','melee_crit','melee_haste','versatility'];
+const stats = ['health','power','strength','agility','intellect','stamina','armor','spirit','speed','mastery','melee_crit','melee_haste','versatility','defense','dodge','parry','block','melee_hit','expertise','spell_power','attack_power'];
 
 export async function collectProfile(input, request, now = new Date()) {
   const name = cleanName(input);
@@ -29,10 +29,13 @@ export async function collectProfile(input, request, now = new Date()) {
   }
   const equipment = (gear.equipped_items ?? []).map(i => ({
     slot:i.slot.type, label:label(i.slot.name), item:i.item.id, name:label(i.name),
+    armor:number(i.armor?.value),dps:number(i.weapon?.dps?.value),
+    attributes:Object.fromEntries((i.stats??[]).map(s=>[s.type.type,number(s.value)])),
+    set:gear.equipped_item_sets?.find(s=>s.items?.some(x=>x.item.id===i.item.id))?.item_set?.id,
     level:number(i.level?.value), enchants:(i.enchantments ?? []).map(e =>
       ({key:e.enchantment_id, text:label(e.display_string)}))
   }));
-  const values = Object.fromEntries(stats.map(k => [k,number(attributes[k]?.effective ?? attributes[k])])
+  const values = Object.fromEntries(stats.map(k => [k,number(attributes[k]?.effective ?? attributes[k]?.value ?? attributes[k])])
     .filter(([,v]) => v != null));
   if (!Object.keys(values).length) throw Error('statistics');
   const groups = (specs.specialization_groups ?? []).map(g => ({
@@ -49,7 +52,7 @@ export async function collectProfile(input, request, now = new Date()) {
     })));
   const average = number(info.equipped_item_level) ?? (equipment.length && equipment.every(i=>i.level>0)
     ? Math.round(equipment.reduce((n,i)=>n+i.level,0)*10/equipment.length)/10 : null);
-  return {name,at:now.toISOString(),level:info.level,job:label(info.character_class.name),
+  return {name,faction:info.faction?.type,at:now.toISOString(),level:info.level,job:label(info.character_class.name),
     average,equipment,stats:values,groups,professions};
 }
 

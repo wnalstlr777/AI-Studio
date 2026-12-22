@@ -152,3 +152,22 @@
 #roster .recipe-grid article { display:flex; flex-direction:column; gap:3px; }
 #roster .recipe-grid .roster-bar { margin-top:auto; padding-top:6px; justify-content:space-between; }
 #roster .recipe-grid .roster-bar span { flex:1 1 130px; }
+
+#roster .bis { padding-block:4px 12px; }
+#roster .bis-progress { display:grid; gap:8px; margin:10px 0 14px; color:var(--green); }
+#roster .bis progress { width:100%; height:12px; accent-color:var(--green); }
+#roster .bis-note { background:#f1f5ee; border-left:4px solid var(--green); border-radius:8px; padding:14px; }
+#roster .bis h4 { font-size:1rem; margin:14px 0 8px; }
+#roster .bis-note h4 { margin-top:0; }
+#roster .bis-grid { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr)); }
+#roster .bis-grid article { padding:12px; border:1px solid var(--line); border-radius:10px; }
+#roster .bis-grid strong { color:var(--green); }
+#roster .bis summary { display:flex; align-items:center; gap:8px; padding:10px; min-height:44px; line-height:1.45; }
+#roster .bis summary img { flex:none; border-radius:6px; }
+#roster .bis .btn { margin:4px; }
+#roster .bis details p { margin:8px 0; }
+@media(max-width:500px) {
+  #roster .bis details { padding-inline:5px; }
+  #roster .bis summary { padding-inline:4px; gap:5px; }
+  #roster .bis-note { padding:10px; }
+}

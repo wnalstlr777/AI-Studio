@@ -1,3 +1,4 @@
+import {evaluate} from '../games/bis-analysis.js';
 // Exercise the actual public profile and market together. Do not print responses.
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -10,6 +11,18 @@ const json=async path=>JSON.parse(await readFile(join(root,'games',path),'utf8')
 const profile=await json('wow-profile.json');
 const market=await json('wow-daily.json');
 const [report]=economy([profile],market);
+const bisFeed=await json('wow-bis.json');
+const analysis=evaluate(report.p,market,bisFeed.prices);
+if (analysis) {
+  assert.equal(analysis.rows.length,17);
+  const owned=new Set(report.p.equipment.map(i=>i.item));
+  assert.ok(analysis.routes.every(r=>r.targets.every(t=>!owned.has(t.id) && t.source.verified)));
+  console.log('::notice title=BiS KR::'+analysis.done+'/17, pre-raid '+analysis.pre+
+    ', routes '+analysis.routes.length+', first '+analysis.routes[0]?.name+' / '+analysis.routes[0]?.targets[0]?.source.boss+
+    ', priority '+analysis.urgent[0]?.slot+' -> '+analysis.urgent[0]?.best.id+
+    ', purchase '+analysis.purchases[0]?.id+', icons '+Object.values(bisFeed.items).filter(i=>i.icon).length+
+    ', crafted '+(bisFeed.prices.rows??[]).filter(r=>r.cost).length);
+}
 assert.ok(report.p.name==='잠만 요' && report.p.level && report.tasks.length);
 assert.equal(report.rows.length,market.cooldown?.rows.length ?? 0);
 const browser=await chromium.launch({executablePath:process.env.DASHBOARD_CHROMIUM_PATH});
@@ -32,6 +45,19 @@ try {
     for (const title of ['장비와 능력치','특성 구성']) await box.getByText(title,{exact:true}).click();
     assert.ok(await box.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
     assert.ok((await box.innerText()).includes(report.p.job));
+    if (analysis) {
+      await box.getByText('BiS 장비와 파밍 가이드',{exact:true}).click();
+      const guide=box.locator('.bis');
+      await guide.locator('progress').waitFor({timeout:10000});
+      assert.equal(await guide.locator('progress').getAttribute('value'),String(analysis.done));
+      await guide.getByText('경매장과 직접 제작 비교',{exact:true}).click();
+      if (analysis.rows.some(r=>r.options.some(o=>o.price))) {
+        await guide.getByLabel('거래 장비').selectOption('22383');
+      }
+      await guide.locator('summary').filter({hasText:/^머리 ·/}).click();
+      await guide.locator('summary').filter({hasText:/^최종 BiS/}).first().click();
+      assert.ok(await guide.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    }
     if (market.cooldown) {
       assert.ok(market.cooldown.days.some(d=>d.houseId===market.houseId && d.observedAt===market.observedAt));
       await page.locator('#wow-cooldowns > summary').click();
