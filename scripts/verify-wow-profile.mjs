@@ -16,13 +16,30 @@ const control = await request('/profile/user/wow','profile','ko_KR').then(async 
 },error=>/^Blizzard HTTP (\d{3}) /.exec(error.message)?.[1] ?? 'unavailable');
 console.log('::notice title=Account control::profile-forever-kr · client_credentials · HTTP '+control);
 const codes = [];
+let summary;
 const p = await collectProfile(publicName,async (...args)=>{
   const response = await request(...args);
   const key = args[0].split('/').at(-1);
+  if (args[0].split('/').length===5) summary=await response.clone().json();
   codes.push((['equipment','statistics','specializations','professions'].includes(key)?key:'summary')+' '+response.status);
   return response;
 });
 console.log('::notice::OAuth OK · '+codes.join(', '));
+// Only the public fixture is used here. Never log raw profile or query strings.
+const canonical=new URL(summary._links.self.href);
+const slug=summary.realm?.slug;
+const namespace=canonical.searchParams.get('namespace');
+const slugOK=typeof slug==='string' && /^[a-z0-9가-힣-]{1,64}$/.test(slug);
+let realmStatus='absent';
+if (slugOK) {
+  const alternate='/profile/wow/character/'+encodeURIComponent(slug)+'/'+canonical.pathname.split('/').at(-1);
+  realmStatus=await request(alternate,'profile','ko_KR').then(async r=>
+    (await r.json()).id===summary.id?'200 matched':'identity mismatch',
+    e=>/^Blizzard HTTP (\d+) /.exec(e.message)?.[1]??'unavailable');
+}
+console.log('::notice title=KR path::namespace '+(namespace==='profile-forever-kr'?namespace:'not in self')+
+  ', segments '+canonical.pathname.split('/').filter(Boolean).length+', realm slug '+(slugOK?slug:'none')+
+  ', realm route '+realmStatus+', equipment link '+Boolean(summary.equipment?.href));
 const dir = await mkdtemp(tmpdir()+'/wow-');
 const path = dir+'/profile.json';
 await writeFile(path,JSON.stringify(record(null,p)),{mode:0o600});
