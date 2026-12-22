@@ -1,23 +1,5 @@
-import { readFile, appendFile } from 'node:fs/promises';
-import { compileFunction } from 'node:vm';
-
-// The collector has no exported OAuth client. Reuse its trusted local source
-// verbatim, stopping before any auction work. Never compile remote data.
-async function client() {
-  const source = await readFile(new URL('./refresh-wow-market.mjs',import.meta.url),'utf8');
-  function section(from,to) {
-    const start = source.indexOf(from);
-    const end = source.indexOf(to,start);
-    if (start < 0 || end <= start || source.indexOf(from,start+1) >= 0) throw Error('Collector changed');
-    return source.slice(start,end);
-  }
-  const get = section('async function get(url, options = {})','async function refresh(');
-  const auth = section("  const tokenRequest = await get('https://oauth.battle.net/token'",'  const endpoint = ');
-  const connect = compileFunction(get+'\nreturn (async () => {\n'+auth+'\nreturn request; })();',
-    ['id','secret','apiHost']);
-  return connect(process.env.WOW_BLIZZARD_CLIENT_ID,process.env.WOW_BLIZZARD_CLIENT_SECRET,
-    'https://kr.api.blizzard.com');
-}
+import { appendFile } from 'node:fs/promises';
+import { client } from './battle-net.mjs';
 
 const fields = {
   summary: ['level','gender','faction','race','character_class','active_spec','realm','average_item_level','equipped_item_level','equipment','statistics','specializations','talents','professions'],
@@ -59,6 +41,24 @@ async function run() {
       response = await request(path,'profile','ko_KR');
       const body = await response.json();
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw Error();
+      const schemaOf = (label,value) => {
+        if (value) report(label+' '+Object.keys(value).filter(k => /^[a-z_]{2,40}$/.test(k)).join(','));
+      };
+      if (kind === 'professions') {
+        schemaOf('primary',body.primaries?.[0]);
+        schemaOf('tier',body.primaries?.[0]?.tiers?.[0]);
+        schemaOf('secondary',body.secondaries?.[0]);
+      }
+      if (kind === 'equipment') {
+        schemaOf('item',body.equipped_items?.[0]);
+        schemaOf('enchant',body.equipped_items?.find(i=>i.enchantments?.length)?.enchantments[0]);
+        schemaOf('item level',body.equipped_items?.[0]?.level);
+      }
+      if (kind === 'statistics') schemaOf('stat',body.strength);
+      if (kind === 'specializations') {
+        schemaOf('group',body.specialization_groups?.[0]);
+        schemaOf('spec',body.specialization_groups?.[0]?.specializations?.[0]);
+      }
       const keys = fields[kind].filter(key => Object.hasOwn(body,key));
       // Only expose schema labels, never identifiers, names, URLs or field values.
       const schema = Object.keys(body).filter(k => /^[a-z_]{2,40}$/.test(k) &&
