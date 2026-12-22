@@ -12,16 +12,40 @@ const label = s => typeof s === 'string' ? s.slice(0,160) : null;
 const day = at => Math.floor((Date.parse(at)+32400000)/86400000);
 const stats = ['health','power','strength','agility','intellect','stamina','armor','spirit','speed','mastery','melee_crit','melee_haste','versatility','defense','dodge','parry','block','melee_hit','expertise','spell_power','attack_power'];
 
-export async function collectProfile(input, request, now = new Date(), expectedId) {
+// Only use a roster link for the verified KR Forever character. Never forward
+// its host or query. The API's returned ID must still match the account.
+export function rosterSlug(c) {
+  const u=URL.parse(c.character?.href??c.key?.href);
+  if (u?.origin!=='https://kr.api.blizzard.com' ||
+      u.searchParams.get('namespace')!=='profile-forever-kr') return;
+  const parts=u.pathname.split('/');
+  if (parts.slice(0,4).join('/')!=='/profile/wow/character') return;
+  if (parts.length!==5 && !(parts.length===6 && c.realm?.slug &&
+      parts[4]===encodeURIComponent(c.realm.slug) && /^[a-z0-9가-힣-]+$/.test(c.realm.slug))) return;
+  try {
+    const slug=decodeURIComponent(parts.at(-1));
+    if (cleanName(slug).replaceAll(' ','')===cleanName(c.name).replaceAll(' ',''))
+      return parts.slice(4).map(x=>encodeURIComponent(decodeURIComponent(x))).join('/');
+  } catch { /* ignore malformed optional links */ }
+}
+
+export async function collectProfile(input, request, now = new Date(), expectedId, slug) {
   const name = cleanName(input);
   request ??= await client();
-  const path = '/profile/wow/character/'+encodeURIComponent(name.replaceAll(' ','-'));
+  const base='/profile/wow/character/';
+  const canonical=base+encodeURIComponent(name.replaceAll(' ','-'));
+  let path=expectedId && slug ? base+slug : canonical;
   const read = async suffix => (await request(path+suffix,'profile','ko_KR')).json();
-  const info = await read('');
+  const info = await read('').catch(e=>{
+    if (path===canonical || !e.message.startsWith('Blizzard HTTP 404 ')) throw e;
+    path=canonical;
+    return read('');
+  });
   const self = URL.parse(info._links?.self?.href);
   if ((expectedId!=null && info.id!==expectedId) || self?.origin !== 'https://kr.api.blizzard.com' ||
-      decodeURIComponent(self.pathname).toLowerCase() !== decodeURIComponent(path) ||
+      ![path,canonical].some(p=>decodeURIComponent(self.pathname).toLowerCase()===decodeURIComponent(p).toLowerCase()) ||
       !Number.isInteger(info.level) || !info.character_class?.name) throw Error('profile');
+  path=self.pathname;
   const [gear,attributes,specs,skills] = await Promise.all(
     ['/equipment','/statistics','/specializations','/professions'].map(read));
   for (const part of [gear,attributes,specs,skills]) {

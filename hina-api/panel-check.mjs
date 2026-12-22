@@ -45,7 +45,7 @@ try {
       const profiles=updated?summaries.map(s=>({name:s.name,days:[{...s,at:new Date().toISOString(),faction:'HORDE',
         groups:[],professions:[],stats:{health:2300},equipment:[{item:10749,name:'검증 투구',slot:'HEAD',enchants:[]}]}]})):[];
       return r.fulfill({headers,json:{worker:true,main:summaries[0].name,profiles,summaries,
-        oauth:{state:updated?'linked':'syncing',http:200,total:7,verified:profiles.length}}});
+        oauth:{state:updated?'linked':'unavailable',errors:updated?[]:summaries.map(({name})=>({name,stage:'기본 정보',http:404})),http:200,total:7,verified:profiles.length}}});
     });
     page.setDefaultTimeout(6000);
     await page.goto(site+'/AI-Studio/');
@@ -55,6 +55,7 @@ try {
     await page.getByText(/상세 0\/7명/).waitFor();
     await page.getByText(/브라우저의 연결 창/).waitFor();
     assert.equal(await page.locator('.account-roster button').count(),7);
+    assert.equal(await page.locator('.account-roster button').filter({hasText:'HTTP 404'}).count(),7);
     await click('계정 동기화');
     await page.getByText(/상세 7\/7명/).waitFor();
     if (process.env.SCREEN_DIR) await page.screenshot({path:process.env.SCREEN_DIR+'/panel-'+width+'.png'});

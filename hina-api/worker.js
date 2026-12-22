@@ -1,6 +1,6 @@
 import {DurableObject} from 'cloudflare:workers';
 import {client,authorizedClient} from '../scripts/battle-net.mjs';
-import {collectProfile,record,publicName} from '../scripts/wow-profile.mjs';
+import {collectProfile,rosterSlug,record,publicName} from '../scripts/wow-profile.mjs';
 import {exchangeCode,loginUrl,path,roster} from '../scripts/wow-authorization.mjs';
 
 const origin='https://hina-api.wnalstlr777.workers.dev';
@@ -79,7 +79,10 @@ export class PrivateRoster extends DurableObject {
     if (g && g.until>Date.now()) return g;
     await this.close();
   }
-  async discover() {
+  discover(manual=false) {
+    return this.discovering??=this.loadRoster(manual).finally(()=>{this.discovering=null;});
+  }
+  async loadRoster(manual) {
     const g=await this.grant();
     if (!g) return;
     let http;
@@ -95,13 +98,20 @@ export class PrivateRoster extends DurableObject {
         const chars=new Map(account.characters.map(c=>[c.id,c]));
         for (const [name,id] of members) if (chars.has(id)) {
           const c=chars.get(id);
-          entries.push([name,id,account.id]);
+          entries.push([name,id,account.id,rosterSlug(c)]);
           summaries.push({name,job:c.playable_class?.name,race:c.playable_race?.name,level:c.level});
         }
       }
       if (!await this.grant()) return;
-      await this.db.put({entries,summaries,queue:entries,status:{http,state:'syncing',total:entries.length,verified:0,errors:[],started:Date.now()}});
-      await this.db.setAlarm(Date.now()+50);
+      const previous=manual?[]:await this.db.get('missing')??[];
+      const missing=previous.filter(key=>entries.some(entry=>JSON.stringify(entry)===key));
+      const queue=entries.filter(entry=>!missing.includes(JSON.stringify(entry)));
+      const errors=entries.filter(entry=>!queue.includes(entry)).map(([name])=>({name,stage:'기본 정보',http:404}));
+      this.request=null;
+      const now=Date.now();
+      await this.db.put({entries,summaries,queue,missing,status:{http,listState:'ready',
+        state:queue.length?'syncing':'unavailable',total:entries.length,verified:0,errors,started:now,at:now}});
+      await this.db.setAlarm(Math.min(g.until,now+(queue.length?50:6*hour)));
     } catch(e) {
       http??=codeOf(e);
       await this.db.delete(['grant','entries','queue']);
@@ -135,37 +145,53 @@ export class PrivateRoster extends DurableObject {
       if (!g) return;
       const queue=await this.db.get('queue');
       if (!queue?.length) {
-        if (scheduled) await this.discover();
+        if (scheduled) {
+          const next=((await this.db.get('status'))?.at??0)+6*hour;
+          if (Date.now()>=next) await this.discover();
+          else await this.db.setAlarm(Math.min(g.until,next));
+        }
         return;
       }
       const status=await this.db.get('status');
       status.errors??=[];
-      // One character per invocation, with a watchdog and a foreground retry
-      // for a delayed alarm. Account ownership was checked during discovery.
+      // Only alarms consume the queue. A watchdog cannot retry a stalled batch forever.
+      if (Date.now()-(status.started??0)>Math.max(120000,status.total*95000)) {
+        await this.db.put({queue:[],status:{...status,state:'paused',at:Date.now()}});
+        await this.db.setAlarm(Math.min(g.until,Date.now()+6*hour));
+        return;
+      }
       await this.db.setAlarm(Math.min(g.until,Date.now()+90000));
-      const [name,id,owner]=queue.shift();
-      let stage='기본 정보';
+      const entry=queue.shift();
+      const [name,id,owner,slug]=entry;
+      let stage='앱 인증';
       try {
-        const request=await client(this.env.WOW_CLIENT_ID,this.env.WOW_CLIENT_SECRET);
+        const request=this.request??=await client(this.env.WOW_CLIENT_ID,this.env.WOW_CLIENT_SECRET);
+        stage='기본 정보';
         const p=await collectProfile(name,async (url,...args)=>{
           try {return await request(url,...args);}
           catch(e) {
             stage=({equipment:'장비',statistics:'능력치',professions:'전문기술',specializations:'특성'})[url.split('/').at(-1)]??'기본 정보';
             throw e;
           }
-        },new Date(),id);
+        },new Date(),id,slug);
         if (!await this.grant()) return;
         stage='성장 기록 저장';
         await this.character(id,owner).save(p);
         status.verified++;
       } catch(e) {
+        if (stage==='기본 정보' && codeOf(e)===404) {
+          const missing=await this.db.get('missing')??[];
+          await this.db.put('missing',[...new Set([...missing,JSON.stringify(entry)])]);
+        }
         status.errors.push({name,stage:({identity:'캐릭터 ID',profile:'프로필 일치',statistics:'능력치'})[e.message]??stage,http:codeOf(e)});
       }
       if (!await this.grant()) return;
       status.at=Date.now();
-      if (!queue.length) status.state=status.verified===status.total?'linked':'partial';
+      if (!queue.length) status.state=status.verified===status.total?'linked':
+        status.errors.every(e=>e.http===404)?'unavailable':
+        status.errors.every(e=>e.http===501)?'unsupported':'partial';
       await this.db.put({queue,status});
-      await this.db.setAlarm(Math.min(g.until,Date.now()+(queue.length?500:status.state==='linked'?6*hour:hour)));
+      await this.db.setAlarm(Math.min(g.until,Date.now()+(queue.length?500:6*hour)));
     } finally { this.running=false; }
   }
   async pairTo(key) {
@@ -186,12 +212,8 @@ export class PrivateRoster extends DurableObject {
     if (!status) return null;
     if (!await this.db.get('grant')) return {oauth:status,profiles:[]};
     if (!await this.grant()) return null;
-    if (status.state==='syncing' && !this.running) {
-      if (!status.started) await this.discover();
-      else this.ctx.waitUntil(this.advance());
-    }
-    if (['sync','refresh'].includes(action) && status.state!=='syncing' && Date.now()-status.at>10000) {
-      await this.discover();
+    if (['sync','refresh'].includes(action) && status.state!=='syncing' && Date.now()-(status.at??0)>10000) {
+      await this.discover(true);
       return this.command({action:'list'});
     }
     const entries=await this.db.get('entries')??[];

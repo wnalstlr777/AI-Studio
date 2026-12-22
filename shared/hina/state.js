@@ -55,7 +55,7 @@ export class QAPoller {
     this.stopped=false;this.restore();const retryAt=Math.max(this.notBefore,this.nextAllowed);
     if(this.now()<retryAt){
       if(this.lastError)this.onError(Object.assign(new Error(this.lastError.message),this.lastError,{retryAt}));
-      else if(this.cached)this.onCached(this.cached,{retryAt});
+      else this.onCached(this.cached??[],{retryAt});
     }
     return this.poll();
   }

@@ -14,7 +14,7 @@ function lock() {
 }
 async function api(data) {
   const res=await fetch('/characters',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify(data),redirect:'error',cache:'no-store'});
+    body:JSON.stringify(data),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(35000)});
   if (res.status===401) lock();
   if (!res.ok) throw Error('unavailable');
   const result=await res.json();
@@ -22,8 +22,8 @@ async function api(data) {
   const labels={syncing:'캐릭터 확인 중',linked:'동기화 완료',partial:'일부 상세 정보 확인 대기',
     unverified:'한국 포에버 지원을 확인하지 못했습니다. 이름 등록을 이용하세요.',
     empty:'반환된 캐릭터가 없습니다.',expired:'인증이 만료되었습니다.'};
-  note.textContent=(labels[state]??'계정 조회 실패')+(http?' · HTTP '+http:'')+
-    (total?' · 상세 확인 '+verified+'/'+total+'명':'')+(at?' · '+new Date(at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST':'');
+  note.textContent=(total?'계정 목록 '+total+'명':labels[state]??'계정 조회 실패')+(http?' · HTTP '+http:'')+
+    (at?' · '+new Date(at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST':'');
   unlink.hidden=false;
   login.hidden=!!total;
   return result;
@@ -32,7 +32,11 @@ try {
   const result=await api({action:'list'});
   if (result.oauth.total) {
     box.hidden=false;
-    characterSession(api);
+    let initial=result;
+    characterSession(data=>{
+      if (initial && data.action==='list') {initial=null;return result;}
+      return api(data);
+    });
     box.open=true;
     fetch('/games/wow-daily.json').then(r=>r.json()).then(m=>characterMarket(m,false)).catch(()=>{});
   }

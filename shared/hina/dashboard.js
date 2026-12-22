@@ -20,7 +20,12 @@ window.addEventListener('hina:news',e=>{if(acceptNews(ledger,e.detail)){save();n
 if(new URLSearchParams(location.search).get('hinaTest')==='1')window.hinaPreviewState=next=>{if(!['IDLE','ALERT','NEWS',null].includes(next))return;preview=!!next;if(next==='NEWS')news();else if(next)display(next,messages[next]||'');else idle();};
 display('IDLE');
 const poller=new QAPoller({storage:localStorage,
- onCached(_runs,{retryAt}){$('#run-result').textContent=`저장된 QA 결과 · ${new Date(retryAt).toLocaleTimeString()} 재조회 대기`;$('#hina-status').textContent='QA 저장된 결과 · 실시간 조회 대기';},
+ onCached(runs,{retryAt}){
+  if(state==='WORK'&&!preview)display('IDLE');
+  $('#check').disabled=false;
+  $('#run-result').textContent=(runs.length?'저장된 QA 결과':'QA 조회 대기')+' · '+new Date(retryAt).toLocaleTimeString()+' 재조회 예정';
+  $('#hina-status').textContent='QA 실시간 조회 대기';
+ },
  onResult(runs){
   const wasReady=ledger.ready,fresh=ledger.accept(runs);save();const current=snapshot(runs);
   const description=current.run?`Sea QA: ${current.state} · ${current.run.conclusion||current.run.status}`:'아직 Sea QA 실행 기록이 없습니다.';

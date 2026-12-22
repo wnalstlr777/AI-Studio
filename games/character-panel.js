@@ -26,9 +26,16 @@ async function dashboard(data) {
   if (!res.ok) throw Error('HTTP '+res.status);
   return res.json();
 }
+let checks=0;
 function poll() {
   clearTimeout(pollTimer);
+  if (account?.oauth?.state!=='syncing') checks=0;
   if (api!==viaPopup && account?.worker && account.oauth?.state==='syncing') {
+    if (++checks>12) {
+      account.oauth.state='paused';
+      controls();
+      return;
+    }
     pollTimer=setTimeout(()=>{
       if (root.open && !document.hidden && !busy) command({action:'list'});
       else if (root.open) poll();
@@ -208,17 +215,20 @@ function controls() {
     const actions=bar(button('연동 상태 확인',()=>command({action:'list'})),
       button('계정 동기화',()=>command({action:'sync'})));
     if (integrated) actions.append(button('계정 연동 해제',()=>command({action:'unlink'})));
-    const labels={syncing:'상세 수집 중',linked:'동기화 완료',partial:'일부 상세 정보 확인 필요',
+    const labels={syncing:'상세 수집 중',linked:'동기화 완료',partial:'상세 조회 일부 실패',
+      unavailable:'상세 미제공 (404)',unsupported:'상세 조회 미지원',paused:'자동 확인 종료 · 연동 상태 확인을 누르세요.',
       unverified:'계정 목록 확인 실패',empty:'목록 없음',expired:'인증 만료'};
-    access.append(el('strong','Battle.net · '+(labels[o.state]??'상태 확인 중')+
-      (o.http?' · HTTP '+o.http:'')+' · 상세 '+(o.verified??0)+'/'+(o.total??0)+'명'),actions);
+    const detail=o.state==='partial' && o.errors?.length===o.total && o.errors.every(e=>e.http===404)?'unavailable':o.state;
+    access.append(el('strong','Battle.net · 계정 목록 '+(o.total?o.total+'명':'확인 실패')+
+      (o.http?' · HTTP '+o.http:'')),el('p','상세 '+(o.verified??0)+'/'+(o.total??0)+'명 · '+(labels[detail]??'확인 불가')),actions);
     if (api===viaPopup) access.append(el('p','브라우저의 연결 창을 통해 조회합니다. 최신 목록은 연동 상태 확인을 누르세요.','muted'));
     if (o.at) access.append(el('p','마지막 수집 '+date(o.at),'muted'));
     const grid=el('div',null,'account-roster');
     for (const item of account.summaries??[]) {
       const snapshot=account.profiles.find(p=>p.name===item.name)?.days?.at(-1);
       const error=o.errors?.find(e=>e.name===item.name);
-      const state=error?error.stage+' 확인 실패'+(error.http?' · HTTP '+error.http:''):snapshot?'장비 보기':'수집 대기';
+      const state=error?error.stage+' 확인 실패'+(error.http?' · HTTP '+error.http:'')+
+        (snapshot?' · 이전 기록 보기 '+date(snapshot.at):''):snapshot?'장비 보기':o.state==='syncing'?'수집 대기':'상세 없음';
       const line=button('',()=>{
         selected=item.name;metric='레벨';render();
         const gear=[...view.querySelectorAll('details')].find(d=>d.firstChild.textContent==='장비와 능력치');
@@ -226,7 +236,7 @@ function controls() {
       });
       line.disabled=!snapshot;
       line.append(el('strong',item.name===account.main?'본캐 · '+item.name:'부캐 · '+item.name),
-        el('span',[snapshot?.job??item.job,snapshot?.race??item.race,snapshot?.level??item.level].filter(Boolean).join(' · ')),el('span',state));
+        el('span',[snapshot?.job??item.job,snapshot?.race??item.race,item.level??snapshot?.level].filter(Boolean).join(' · ')),el('span',state));
       grid.append(line);
     }
     access.append(grid);
@@ -283,6 +293,7 @@ function controls() {
 
 async function command(data) {
   if (!api || busy) return;
+  if (account?.oauth?.state==='paused') checks=0;
   const active=api;
   busy=true;
   if (!account?.worker) status.textContent='개인 서버 확인 중';
@@ -304,6 +315,10 @@ async function command(data) {
     controls();
     render();
   } catch {
+    if (api===active && account?.worker && account.oauth?.state==='syncing') {
+      account.oauth.state='paused';
+      controls();
+    }
     if (api===active) status.textContent=active===viaPopup?'캐릭터 조회 실패 · 브라우저의 팝업 허용과 로그인 상태를 확인하세요.':
       '요청 실패 · 캐릭터 이름, 중복 등록 또는 서버 상태를 확인하세요. 기존 기록은 유지됩니다.';
   } finally { if (api===active) busy=false; }

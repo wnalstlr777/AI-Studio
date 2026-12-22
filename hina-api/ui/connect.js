@@ -8,7 +8,8 @@ if (location.pathname==='/complete') {
   let started=false;
   addEventListener('message',event=>{
     if (started || event.origin!==site || event.source!==opener || !event.ports[0]) return;
-    const command=event.data?.command??{action:'list'};
+    let attempts=0;
+    let command=event.data?.command??{action:'list'};
     if (!['list','main','craft','sync','refresh','unlink'].includes(command.action)) return;
     started=true;
     const port=event.ports[0];
@@ -40,6 +41,17 @@ if (location.pathname==='/complete') {
         }
         const result=response.status===401?null:await response.json();
         if (!response.ok && response.status!==401) throw Error();
+        if (result?.oauth?.state==='syncing') {
+          if (++attempts<12) {
+            waiting=false;
+            login.hidden=true;
+            message.textContent='계정 목록 확인 완료 · 상세 '+result.oauth.verified+'/'+result.oauth.total+'명';
+            command={action:'list'};
+            timer=setTimeout(read,2200);
+            return;
+          }
+          result.oauth.state='paused';
+        }
         finished=true;
         login.hidden=true;
         message.textContent='히나에 조회 결과를 전달하고 있습니다.';

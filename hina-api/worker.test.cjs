@@ -7,6 +7,7 @@ const name='테스트';
 const profile='/profile/wow/character/'+name;
 const self=path=>({_links:{self:{href:'https://kr.api.blizzard.com'+encodeURI(path)+'?namespace=profile-forever-kr'}}});
 test('private login, verified roster, KST history, replay and logout',async t=>{
+  let missing=false,requests=0;
   const mf=new Miniflare({workers:[{name:'hina-api',modules:true,scriptPath:__dirname+'/.wrangler/test/worker.js',compatibilityDate:'2026-06-01',
     compatibilityFlags:['nodejs_compat'],durableObjects:{PRIVATE:{className:'PrivateRoster',useSQLite:true}},
     bindings:{WOW_CLIENT_ID:'test',WOW_CLIENT_SECRET:'secret',WOW_REDIRECT_URI:redirect},
@@ -17,6 +18,7 @@ test('private login, verified roster, KST history, replay and logout',async t=>{
       assert.equal(url.searchParams.get('namespace'),'profile-forever-kr');
       const path=decodeURI(url.pathname);
       if (path==='/profile/user/wow') return Response.json({...self(path),id:55,wow_accounts:[{id:5,characters:[{name,id:12}]}]});
+      if (missing) {requests++;return new Response(null,{status:404});}
       if (path===profile) return Response.json({...self(path),id:12,level:60,race:{name:'인간'},character_class:{name:'성기사'}});
       return Response.json({character:{id:12},health:1500});
     }}]});
@@ -70,7 +72,39 @@ test('private login, verified roster, KST history, replay and logout',async t=>{
   assert.equal(connected.profiles[0].name,name);
   assert.equal(connected.summaries[0].name,name);
   assert.doesNotMatch(JSON.stringify(connected),/test-bearer|secret/);
+  // A fresh consent shares only this same verified owner's history.
+  missing=true;
+  const retry=await post('/login');
+  const state=new URL(retry.headers.get('location')).searchParams.get('state');
+  const fresh=key(await get('/oauth/battle-net/callback?code=test&state='+state,key(retry)));
+  for (let i=0;i<25;i++) {
+    await new Promise(resolve=>setTimeout(resolve,100));
+    result=await (await post('/characters',fresh)).json();
+    if (result.oauth.state!=='syncing') break;
+  }
+  assert.equal(result.oauth.state,'unavailable');
+  assert.equal(result.oauth.http,200);
+  assert.equal(result.oauth.errors[0].http,404);
+  assert.equal(result.profiles[0].days[0].stats.health,1500);
+  await Promise.all(Array.from({length:6},()=>post('/characters',fresh)));
+  assert.equal(requests,1);
   assert.equal((await panel('unlink',panelKey)).status,200);
   assert.equal((await panel('list',panelKey)).status,401);
   assert.equal((await post('/characters',session)).status,401);
+});
+
+test('KR roster routes respect namespace, realm and account identity',async()=>{
+  const {rosterSlug,collectProfile}=await import('../scripts/wow-profile.mjs');
+  const href='https://kr.api.blizzard.com/profile/wow/character/kr/test-one?namespace=profile-forever-kr';
+  const entry={name:'Testone',realm:{slug:'kr'},character:{href}};
+  assert.equal(rosterSlug(entry),'kr/test-one');
+  assert.equal(rosterSlug({...entry,realm:{slug:'wrong'}}),undefined);
+  assert.equal(rosterSlug({...entry,character:{href:href.replace('forever','classic')}}),undefined);
+  const paths=[];
+  await assert.rejects(collectProfile(entry.name,async path=>{
+    paths.push(path);
+    if (paths.length===1) throw Error('Blizzard HTTP 404 at fixture');
+    return Response.json({...self(path),id:99,level:60,character_class:{name:'성기사'}});
+  },new Date(),12,rosterSlug(entry)),/profile/);
+  assert.deepEqual(paths,['/profile/wow/character/kr/test-one','/profile/wow/character/testone']);
 });
