@@ -13,7 +13,7 @@ const slug = '잠만-요';
 const results = [];
 function report(message) {
   results.push(message);
-  console.log('::notice title=WoW profile::'+message);
+  if (/^(primary|tier|secondary|spec |stat |enchant |item |group |Target match|professions HTTP)/.test(message)) console.log('::notice title=WoW profile::'+message);
 }
 function failure(error) {
   return /^Blizzard HTTP (\d{3}) at /.exec(error.message)?.[1] ?? 'transport or format error';
