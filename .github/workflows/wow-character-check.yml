@@ -24,4 +24,6 @@ jobs:
         env:
           WOW_BLIZZARD_CLIENT_ID: ${{ secrets.WOW_BLIZZARD_CLIENT_ID }}
           WOW_BLIZZARD_CLIENT_SECRET: ${{ secrets.WOW_BLIZZARD_CLIENT_SECRET }}
-        run: node scripts/verify-wow-profile.mjs
+        run: |
+          node scripts/verify-forever-gear.mjs
+          node scripts/verify-wow-profile.mjs
