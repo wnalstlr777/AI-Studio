@@ -11,10 +11,8 @@ const gear=await get(base+'/equipment','profile');
 const stats=await get(base+'/statistics','profile');
 note('target',[who.character_class?.name,who.faction?.type,who.level,who.ruleset?.id]);
 note('defense',Object.fromEntries(['defense','armor','dodge','parry','block','melee_hit','expertise','spell_power','attack_power'].map(k=>[k,stats[k]])));
-note('gear',gear.equipped_items.map(i=>[i.item.id,i.armor?.value,i.stats?.map(s=>s.type.type),i.spells?.length]));
-note('set',gear.equipped_item_sets[1]);
-note('weapon',gear.equipped_items.find(i=>i.slot.type==='MAIN_HAND')?.weapon??null);
-for (const id of [278315,22383,12602,280941,23203]) {
-  const i=await get('/data/wow/item/'+id);
-  note('Item '+id,[i.status,i.name,Object.keys(i.preview_item??{}),i.preview_item?.stats?.map(s=>[s.type.type,s.value]),i.preview_item?.armor?.value]);
-}
+note('gear',gear.equipped_items.map(i=>[i.item.id,i.stats?.map(s=>[s.type.type,s.value])]));
+note('sets',gear.equipped_item_sets.map(s=>[s.item_set.id,s.effects.filter(e=>e.is_active).map(e=>e.required_count)]));
+note('icons',gear.equipped_items.filter(i=>i.media?.id).length);
+const auction=await (await fetch('https://wnalstlr777.github.io/AI-Studio/games/wow-daily.json')).json();
+note('auction',[auction.houseId,auction.cooldown?.days?.length,[2243,12639,18511,22383,23203].filter(i=>auction.enchant?.quotes?.[i])]);
