@@ -32,18 +32,36 @@ const check=await chromium.launch({executablePath:process.env.DASHBOARD_CHROMIUM
 try {
   const ctx=await check.newContext({serviceWorkers:'block'});
   const page=await ctx.newPage();
-  let provider=false;
-  await ctx.route('https://oauth.battle.net/**',route=>{
-    provider=true;
-    return route.fulfill({body:'OAuth redirect reached'});
+  let step='dashboard',provider=false,posted=false;
+  const codes=[];
+  ctx.on('response',r=>{
+    const u=new URL(r.url());
+    if (u.origin===origin && ['/dashboard','/connect','/connect.js'].includes(u.pathname))
+      codes.push(r.request().method()+' '+u.pathname+' '+r.status());
   });
-  await page.goto('https://wnalstlr777.github.io/AI-Studio/#wow-characters',{waitUntil:'domcontentloaded'});
-  const open=page.getByRole('button',{name:'Battle.net 계정 연결',exact:true});
-  await open.waitFor({timeout:12000});
-  const [popup]=await Promise.all([page.waitForEvent('popup',{timeout:10000}),open.click()]);
-  await popup.getByText('OAuth redirect reached').waitFor({timeout:15000});
-  assert.ok(provider);
-  const cookie=(await ctx.cookies()).find(c=>c.name==='__Host-hina-panel');
-  assert.ok(cookie?.httpOnly && cookie.secure && cookie.sameSite==='None');
-  console.log('::notice::GAME dashboard, credentialed panel cookie and consent popup verified');
+  await ctx.route(origin+'/connect',async route=>{
+    if (route.request().method()!=='POST') return route.continue();
+    posted=true;
+    const res=await route.fetch({maxRedirects:0});
+    codes.push('provider response '+res.status());
+    provider=res.status()===303 && new URL(res.headers().location).origin==='https://oauth.battle.net';
+    await route.fulfill({status:200,body:'OAuth redirect reached'});
+  });
+  try {
+    await page.goto('https://wnalstlr777.github.io/AI-Studio/#wow-characters',{waitUntil:'domcontentloaded'});
+    const open=page.getByRole('button',{name:'Battle.net 계정 연결',exact:true});
+    await open.waitFor({timeout:12000});
+    step='popup';
+    const [popup]=await Promise.all([page.waitForEvent('popup',{timeout:10000}),open.click()]);
+    step='pairing';
+    await popup.getByText('OAuth redirect reached').waitFor({timeout:15000});
+    assert.ok(provider);
+    step='partitioned cookie';
+    const cookie=(await ctx.cookies()).find(c=>c.name==='__Host-hina-panel');
+    assert.ok(cookie?.httpOnly && cookie.secure && cookie.sameSite==='None');
+    console.log('::notice::GAME dashboard, credentialed panel cookie and consent popup verified');
+  } catch {
+    console.log('::error::Panel check stage '+step+' POST '+posted+' · '+codes.slice(0,12).join(', '));
+    process.exitCode=1;
+  }
 } finally {await check.close();}
