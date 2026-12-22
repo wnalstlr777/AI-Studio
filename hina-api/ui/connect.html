@@ -1,6 +1,7 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>히나 계정 연결</title><link rel="stylesheet" href="/account.css">
 <main><h1>히나 · 내 캐릭터</h1><p>기존 Battle.net 동의를 확인하고 있습니다.</p>
-<form method="post" action="/connect"><input type="hidden" name="pair"></form>
+<form hidden method="post" action="/login?relay=1" target="_blank" rel="noopener">
+<button type="submit">Battle.net 공식 로그인</button></form>
 <a href="https://wnalstlr777.github.io/AI-Studio/#wow-characters">GAME으로 돌아가기</a></main>
 <script type="module" src="/connect.js"></script></html>

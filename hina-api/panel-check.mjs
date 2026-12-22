@@ -11,7 +11,7 @@ try {
     const page=await ctx.newPage();
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    let connected=false,updated=false;
+    let connected=true,updated=false;
     const summaries=Array.from({length:7},(_,i)=>({name:'테스트 '+i,job:'성기사',level:60,race:'인간'}));
     await ctx.route('**/*',async r=>{
       const req=r.request(),url=new URL(req.url());
@@ -38,7 +38,7 @@ try {
       const action=req.postDataJSON().action;
       if (action==='begin') return r.fulfill({headers,json:{pair:'a'.repeat(72)}});
       if (action==='probe') return r.fulfill({headers,status:401,json:{}});
-      if (width===320 && path==='/dashboard') return r.fulfill({status:401,headers,json:{}});
+      if (path==='/dashboard') return r.fulfill({status:401,headers,json:{}});
       if (action==='unlink') {connected=false;return r.fulfill({headers,json:{}});}
       if (!connected) return r.fulfill({status:401,headers,json:{}});
       if (action==='sync') updated=true;
@@ -53,8 +53,7 @@ try {
     await click('Battle.net 계정 연결');
     await click('연결 창으로 조회');
     await page.getByText(/상세 0\/7명/).waitFor();
-    if (width===320) await page.getByText(/브라우저의 연결 창/).waitFor();
-    else assert.equal(await page.getByText(/브라우저의 연결 창/).count(),0);
+    await page.getByText(/브라우저의 연결 창/).waitFor();
     assert.equal(await page.locator('.account-roster button').count(),7);
     await click('계정 동기화');
     await page.getByText(/상세 7\/7명/).waitFor();

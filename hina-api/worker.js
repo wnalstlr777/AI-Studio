@@ -28,9 +28,9 @@ export class PrivateRoster extends DurableObject {
     super(ctx,env);
     this.db=ctx.storage;
   }
-  async start(state,pair='',inGame=false) {
+  async start(state,pair='',inGame=false,relay=false) {
     const until=Date.now()+600000;
-    await this.db.put('pending',{state,until,pair,inGame});
+    await this.db.put('pending',{state,until,pair,inGame,relay});
     await this.db.setAlarm(until);
   }
   async consume(state) {
@@ -296,7 +296,7 @@ async function route(req,env) {
       const next=random();
       await privateObject(env,'session:'+next).open(grant);
       const paired=pending.pair && await privateObject(env,'pair:'+pending.pair).pairTo(next);
-      const dest=pending.inGame?game(paired?'return':'expired'):pending.pair?'/complete':'/';
+      const dest=pending.inGame?game(paired?'return':'expired'):(pending.pair || pending.relay)?'/complete':'/';
       return redirect(dest,next,Math.floor(grant.expires_in));
     } catch { return redirect(pending.inGame?game('exchange'):'/?auth=error'); }
   }
@@ -323,7 +323,7 @@ async function route(req,env) {
     }
     if (session) await session.close();
     const next=random(),state=random();
-    await privateObject(env,'session:'+next).start(state,pair,inGame);
+    await privateObject(env,'session:'+next).start(state,pair,inGame,p==='/login' && url.searchParams.get('relay')==='1');
     return redirect(loginUrl(env.WOW_CLIENT_ID,env.WOW_REDIRECT_URI,state).href,next,600);
   }
   if (p==='/unlink') {

@@ -11,7 +11,7 @@ const view = document.querySelector('#roster-view');
 const first = '잠만 요';
 const date = at => new Date(at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'})+' KST';
 let feed,market,api,account,selected=first,dispose,period=30,metric='레벨',busy=false;
-let disposeBis,brainApi,pollTimer,pairTimer,linkWindow;
+let disposeBis,brainApi,pollTimer,linkWindow;
 const cloudHost='https://hina-api.wnalstlr777.workers.dev';
 let checking=false,starting=false,alternate=false;
 const returnCode=new URLSearchParams(location.search).get('wow');
@@ -37,7 +37,6 @@ function poll() {
 }
 function forget() {
   clearTimeout(pollTimer);
-  clearTimeout(pairTimer);
   account=null;
   api=brainApi;
   selected=first;
@@ -47,12 +46,9 @@ function forget() {
   controls();
   render();
 }
-async function checkCloud(interactive=false,deadline=0) {
+async function checkCloud(interactive=false) {
   if (!integrated || api===dashboard || api===viaPopup) return;
-  if (checking) {
-    if (deadline>Date.now()) pairTimer=setTimeout(()=>checkCloud(true,deadline),1500);
-    return;
-  }
+  if (checking) return;
   checking=true;
   const previous=api;
   try {
@@ -60,7 +56,6 @@ async function checkCloud(interactive=false,deadline=0) {
     if (previous!==api || !root.open) return;
     if (result) {
       returning=false;
-      clearTimeout(pairTimer);
       api=dashboard;
       busy=false;
       account=result;
@@ -72,8 +67,7 @@ async function checkCloud(interactive=false,deadline=0) {
     } else if (returning) {
       returning=false;
       offerAlternate('히나에 연결 세션이 전달되지 않았습니다.');
-    } else if (Date.now()<deadline) {
-      pairTimer=setTimeout(()=>checkCloud(true,deadline),2500);
+
     } else if (interactive) status.textContent='연동 세션 없음 · Battle.net 계정 연결에서 기존 동의를 확인하거나 로그인하세요.';
   } catch (e) {
     if (returning || interactive) offerAlternate('계정 목록 요청에 실패했습니다. '+(/^HTTP /.test(e.message)?e.message:'네트워크 연결 확인'));
@@ -88,7 +82,6 @@ function offerAlternate(reason) {
 async function navigateCloud() {
   if (starting) return;
   starting=true;
-  clearTimeout(pairTimer);
   status.textContent='브라우저 연결 확인 중…';
   try {
     const {pair}=await dashboard({action:'begin'});
@@ -107,80 +100,62 @@ async function navigateCloud() {
     offerAlternate('연결 준비 실패 · '+(/^HTTP /.test(e.message)?e.message:'서버 응답 확인 필요'));
   } finally {starting=false;}
 }
-function popupRequest(command) {
+function viaPopup(command) {
   return new Promise((resolve,reject)=>{
     const popup=window.open(cloudHost+'/connect','_blank','popup,width=540,height=720');
     if (!popup) return reject(Error('blocked'));
     linkWindow=popup;
     const {port1,port2}=new MessageChannel();
-    const timer=setTimeout(()=>finish(null,Error('timeout')),50000);
-    let closed=false;
-    function finish(value,error,login=false) {
-      if (closed) return;
-      closed=true;
+    let done=false;
+    let timer=setTimeout(()=>finish(null,'timeout'),45000);
+    const monitor=setInterval(()=>{if (popup.closed) finish(null,'closed');},750);
+    function finish(value,error) {
+      if (done) return;
+      done=true;
       clearTimeout(timer);
+      clearInterval(monitor);
       removeEventListener('message',ready);
       if (linkWindow===popup) linkWindow=null;
-      if (!login) {
-        port1.postMessage('received');
-        popup.close();
-      }
+      if (!error) port1.postMessage('received');
       port1.close();
-      if (error) reject(error);
+      if (error) reject(Error(error));
       else resolve(value);
     }
-    async function ready(event) {
+    function ready(event) {
       if (event.origin!==cloudHost || event.source!==popup || event.data!=='hina-ready') return;
       removeEventListener('message',ready);
-      try {
-        const request=command?{command}:await dashboard({action:'begin'}).catch(()=>null)
-          ?? {command:{action:'list'}};
-        if (!closed && request) popup.postMessage(request,cloudHost,[port2]);
-        else finish(null,Error('connection'));
-      } catch { finish(null,Error('connection')); }
+      popup.postMessage({command},cloudHost,[port2]);
     }
-    port1.onmessage=async ({data})=>{
-      if (data.login) return finish({login:true},null,true);
-      if (data.error) return finish(null,Error('connection'));
-      if (data.linked) {
-        const result=await dashboard({action:'list'}).catch(()=>null);
-        if (result) return finish({result,source:dashboard});
-        port1.postMessage('list');
-      } else if ('result' in data) {
-        finish({result:data.result,source:viaPopup});
-      }
+    port1.onmessage=({data})=>{
+      if (data.waiting) {
+        status.textContent='연결 창에서 Battle.net 공식 로그인을 완료하세요. 목록을 자동으로 가져옵니다.';
+        clearTimeout(timer);
+        timer=setTimeout(()=>finish(null,'timeout'),600000);
+      } else if (data.error) finish(null,'connection');
+      else if ('result' in data) finish(data.result);
     };
     addEventListener('message',ready);
   });
 }
-async function viaPopup(data) {
-  return (await popupRequest(data)).result;
-}
 async function beginCloud() {
   if (linkWindow && !linkWindow.closed) return linkWindow.focus();
-  clearTimeout(pairTimer);
   status.textContent='기존 동의와 캐릭터 목록 확인 중';
   const before=api;
   try {
-    const {result,source,login}=await popupRequest();
+    const result=await viaPopup({action:'list'});
     if (before!==api || !root.open) return;
-    if (login) {
-      status.textContent='공식 로그인 후 목록이 표시되지 않으면 계정 연결을 다시 눌러 주세요.';
-      pairTimer=setTimeout(()=>checkCloud(true,Date.now()+120000),2000);
-      return;
-    }
-    if (!result) throw Error('expired');
-    api=source;
+    if (!result?.oauth) throw Error('expired');
+    api=viaPopup;
     busy=false;
     account=result;
     selected=result.main??first;
     status.textContent='';
     controls();
     render();
-    poll();
   } catch (e) {
-    status.textContent=e.message==='blocked'?'브라우저에서 히나 로그인 팝업을 허용하세요.':
-      '캐릭터 목록을 확인하지 못했습니다. 계정 연결을 다시 시도하세요.';
+    status.textContent=({blocked:'브라우저에서 히나 로그인 팝업을 허용하세요.',
+      closed:'목록을 받기 전에 창이 닫혔습니다.',timeout:'연결 창 응답 시간이 지났습니다.'})[e.message]??
+      '캐릭터 목록을 확인하지 못했습니다. 연결 창의 오류를 확인하세요.';
   }
 }
 let crafts = {};
@@ -357,7 +332,6 @@ export function characterSession(next) {
   brainApi=next;
   api=next;
   clearTimeout(pollTimer);
-  clearTimeout(pairTimer);
   account=null;
   selected=first;
   busy=false;

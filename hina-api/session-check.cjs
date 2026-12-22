@@ -26,16 +26,18 @@ async function test() {
   const browser=await chromium.launch({executablePath:process.env.DASHBOARD_CHROMIUM_PATH});
   try {
     for (const width of [320,1440]) {
-      let approvals=0;
+      let approvals=0,blocked=false;
       const ctx=await browser.newContext({viewport:{width,height:850},serviceWorkers:'block'});
       const page=await ctx.newPage(); page.on('framenavigated',f=>console.log(new URL(f.url()).pathname));
       page.setDefaultTimeout(20000);
       await ctx.route('**/*',async route=>{
         const req=route.request(),url=new URL(req.url()),path=url.pathname;
         if (url.origin===site) {
-          if (path==='/AI-Studio/') return route.fulfill({contentType:'text/html',body:'<meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="games/wow-panel.css"><details id="wow-characters" open><summary>내 캐릭터</summary><div id="roster"><div id="roster-access"></div><p id="roster-status"></p><div id="roster-view"></div></div></details><script type="module" src="games/character-panel.js"></script>'});
-          if (path.endsWith('.json')) return route.fulfill({json:{}});
-          if (/^\/AI-Studio\/(games|ota)\/[a-z.-]+$/.test(path)) return route.fulfill({path:__dirname+'/..'+path.slice(10)});
+          if (path==='/AI-Studio/') return route.fulfill({path:__dirname+'/../index.html'});
+          const file=__dirname+'/..'+path.slice(10);
+          if (path.startsWith('/AI-Studio/') && require('node:fs').existsSync(file) && require('node:fs').statSync(file).isFile())
+            return route.fulfill({path:file});
+          return route.fulfill({status:404,body:''});
         }
         if (url.origin==='https://oauth.battle.net') {
           approvals++;
@@ -48,6 +50,11 @@ async function test() {
         if (path==='/handoff.js') return route.fulfill({path:__dirname+'/ui/handoff.js'});
         if (path.endsWith('.css')) return route.fulfill({contentType:'text/css',body:''});
         const headers=await req.allHeaders();
+        if ((path==='/connect' && req.method()==='GET') || path==='/complete') return route.fulfill({
+          headers:{'Referrer-Policy':path==='/connect'?'same-origin':'no-referrer','Cross-Origin-Opener-Policy':path==='/complete'?'same-origin':'unsafe-none'},
+          path:__dirname+'/ui/connect.html'});
+        if (path==='/connect.js') return route.fulfill({path:__dirname+'/ui/connect.js'});
+        if (blocked && path==='/dashboard') delete headers.cookie;
         const res=await mf.dispatchFetch(url.href,{method:req.method(),headers,body:req.postDataBuffer()??undefined,redirect:'manual'});
         const h=Object.fromEntries(res.headers);
         delete h['content-length'];
@@ -83,6 +90,25 @@ async function test() {
       await click('계정 연동 해제');
       await page.getByText('Battle.net 계정 연결').waitFor();
       console.log('PASS login and resume',width);
+      blocked=true;
+      await ctx.clearCookies();
+      await page.reload();
+      await click('Battle.net 계정 연결');
+      const [relay]=await Promise.all([ctx.waitForEvent('page'),click('연결 창으로 조회')]);
+      const [provider]=await Promise.all([ctx.waitForEvent('page'),relay.getByRole('button',{name:'Battle.net 공식 로그인'}).click({timeout:8000})]);
+      await provider.getByText('승인',{exact:true}).click({timeout:8000});
+      await page.getByText(/상세 [0-7]\/7명/).waitFor();
+      assert.equal(await page.locator('.account-roster button').count(),7);
+      if (!await page.getByText(/상세 7\/7명/).isVisible()) {
+        await page.waitForTimeout(4100);
+        await click('연동 상태 확인');
+      }
+      await page.getByText(/상세 7\/7명/).waitFor();
+      await page.locator('.account-roster button').last().click();
+      await page.getByText(/검증 투구/).waitFor();
+      await click('계정 연동 해제');
+      await page.getByText('Battle.net 계정 연결').waitFor();
+      console.log('PASS blocked dashboard cookies and new login',width);
       await ctx.close();
     }
   } finally {await browser.close();}
