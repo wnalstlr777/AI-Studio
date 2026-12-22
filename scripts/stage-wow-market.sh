@@ -4,7 +4,9 @@ set -euo pipefail
 destination=${1:?Provide Pages staging directory}/games/wow-daily.json
 if [[ -z "${WOW_BLIZZARD_CLIENT_ID:-}" && -z "${WOW_BLIZZARD_CLIENT_SECRET:-}" ]]; then
   printf 'WoW Forever feed awaits Blizzard API credentials\n'
-  exit 0
+  # Local builds use the checked-in placeholder. Never publish it over a live feed.
+  if [[ "${GITHUB_ACTIONS:-}" != true ]]; then exit 0; fi
+  retain_only=true
 fi
 
 previous=$(mktemp)
@@ -12,7 +14,7 @@ trap 'rm -f -- "$previous"' EXIT
 if response=$(curl --silent --show-error --max-time 15 --max-filesize 4194304 \
     --output "$previous" --write-out '%{http_code}' \
     https://wnalstlr777.github.io/AI-Studio/games/wow-daily.json) && [[ "$response" == 200 ]]; then
-  if [[ "${HOUSE_ONLY_SCHEDULE:-false}" != true ]] &&
+  if [[ "${retain_only:-false}" != true && "${HOUSE_ONLY_SCHEDULE:-false}" != true ]] &&
       node scripts/refresh-wow-market.mjs "$destination" "$previous"; then
     exit 0
   fi
@@ -30,6 +32,7 @@ JS
     exit 0
   fi
 elif [[ "${response:-}" == 404 ]]; then
+  if [[ "${retain_only:-false}" == true ]]; then exit 0; fi
   node scripts/refresh-wow-market.mjs "$destination"
   exit
 fi

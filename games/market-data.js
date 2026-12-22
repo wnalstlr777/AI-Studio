@@ -12,10 +12,30 @@ export const marketFeedLimit = 4 * 1024 * 1024;
 const money = value => value === null || Number.isSafeInteger(value);
 const stamp = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
 const basisPoints = value => Number.isInteger(value) && value >= 0 && value <= 10000;
-const cooldownRow = row => integer(row?.id) && label(row.group) && money(row.sale) &&
+const unit = n => n === null || (integer(n) && n <= 1_000_000_000_000);
+const positiveCost = n => n === null || integer(n);
+const aggregate = n => n === null || (typeof n === 'number' && Number.isSafeInteger(n * 2));
+function validDays(days) {
+  const seen = new Set();
+  return Array.isArray(days) && days.every(d => {
+    if (!stamp(d?.observedAt) || !integer(d.houseId) || !integer(d.count) ||
+        d.day !== Math.floor((Date.parse(d.observedAt)+32400000)/86400000)) return false;
+    const key = d.houseId + ':' + d.day;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return rowsValid(d.rows, r => integer(r?.id) && unit(r.low) && unit(r.high) && unit(r.last) &&
+      [r.sale,r.cost,r.profit,r.daily,r.listed,r.fee].every(aggregate) &&
+      (r.sale === null ? r.low === null && r.high === null && r.last === null :
+        r.low > 0 && r.low <= r.sale && r.sale <= r.high &&
+        (r.last === null || r.low <= r.last && r.last <= r.high)) &&
+      (r.cost === null || r.cost > 0) && r.listed != null && r.listed >= 0 && (r.fee === null || r.fee >= 0));
+  });
+}
+const cooldownRow = row => integer(row?.id) && label(row.group) && unit(row.sale) && positiveCost(row.cost) &&
+  (row.fee == null || money(row.fee) && row.fee >= 0) &&
   Number.isSafeInteger(row.listed) && row.listed >= 0 && [row.cost, row.profit, row.daily].every(money) &&
   Array.isArray(row.materials) && row.materials.length <= 12 &&
-  row.materials.every(material => integer(material?.id) && money(material.unitPrice) && money(material.total));
+  row.materials.every(material => integer(material?.id) && unit(material.unitPrice) && positiveCost(material.total));
 const rowsValid = (rows, validate) => Array.isArray(rows) && rows.length <= 12 &&
   rows.every(validate) && new Set(rows.map(row => row.id)).size === rows.length;
 
@@ -30,7 +50,7 @@ export function cooldownWinners(rows) {
 }
 
 function validCooldown(value) {
-  return integer(value?.model) && basisPoints(value.feeBps) &&
+  return integer(value?.model) && (value.days === undefined || validDays(value.days)) && basisPoints(value.feeBps) &&
     (value.delayed === undefined || value.delayed === true) &&
     rowsValid(value.rows, row => cooldownRow(row) && label(row.name) && label(row.skill) &&
       integer(row.rank) && integer(row.hours) && integer(row.quantity) && money(row.fee) && money(row.monthly) &&

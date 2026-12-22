@@ -1,3 +1,4 @@
+import { renderTrends } from './cooldown-chart.js';
 import { profitPanel } from './profit-panel.js';
 import { appRoot } from '../ota/location.js';
 import { cooldownWinners, farmItems, readMarket } from './market-data.js';
@@ -63,6 +64,7 @@ function showCooldowns(market, previous) {
     cooldownStatus.textContent = '쿨타임 제작 시세를 아직 수집하지 못했어요.';
     return;
   }
+  renderTrends(market);
   const winners = cooldownWinners(data.rows);
   const best = data.rows.find(row => winners.get(row.group) === row);
   cooldownStatus.textContent = (previous || data.delayed ? '갱신 지연 · 마지막 정상 시세 · ' : '') +
@@ -128,6 +130,7 @@ function showCooldowns(market, previous) {
 }
 
 const updateProfit = profitPanel(gold,showMarket);
+let lastCooldownStatus, lastObservedAt;
 let loading = false;
 async function showMarket() {
   if (loading) return;
@@ -138,6 +141,9 @@ async function showMarket() {
     });
     if (!response.ok) throw new Error('Market unavailable');
     const market = readMarket(await response.json());
+    if (lastCooldownStatus && (!market.cooldown || market.observedAt < lastObservedAt)) {
+      throw new Error('Incomplete or older market update');
+    }
     updateProfit(market,response.headers.get('X-Hina-Offline') === '1');
     if (market.status === 'unconnected') {
       if (cooldownStatus) cooldownStatus.textContent = '한국 호드 시세 미연결 · 쿨타임 수익 확인 불가';
@@ -146,7 +152,13 @@ async function showMarket() {
     }
     const stale = Date.now() - Date.parse(market.observedAt) > 36 * 60 * 60 * 1000;
     const offline = response.headers.get('X-Hina-Offline') === '1';
-    if (cooldownStatus) showCooldowns(market, offline || stale);
+    if (cooldownStatus) {
+      showCooldowns(market, offline || stale);
+      if (market.cooldown) {
+        lastCooldownStatus = cooldownStatus.textContent;
+        lastObservedAt = market.observedAt;
+      }
+    }
     const selection = market.comparedHouses
       ? ` · ${market.comparedHouses}곳 중 최다 · 매물 ${market.listingCount.toLocaleString('ko-KR')}건` : '';
     status.textContent = `한국 호드 #${market.houseId}${selection} · 관측 ${date.format(new Date(market.observedAt))} KST` +
@@ -167,7 +179,8 @@ async function showMarket() {
   } catch {
     updateProfit(null,true);
     status.textContent = '경매장 시세를 불러오지 못했어요.';
-    if (cooldownStatus) cooldownStatus.textContent = '쿨타임 제작 시세를 불러오지 못했어요.';
+    if (cooldownStatus) cooldownStatus.textContent = lastCooldownStatus
+      ? '갱신 실패 · ' + lastCooldownStatus : '쿨타임 제작 시세를 불러오지 못했어요.';
   } finally { loading=false; }
 }
 showMarket();

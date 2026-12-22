@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { aggregateDays } from '../games/cooldown-trends.js';
 import { collect } from '../games/forever/collect.js';
 import { readMarket, farmItems, marketFeedLimit } from '../games/market-data.js';
 import { cooldownRecipes, cooldownModel, defaultCooldownFeeBps } from '../games/wow-cooldowns.js';
@@ -155,6 +156,15 @@ export function appendCooldownHistory(history, snapshot) {
   return [...entries.values()].sort((a, b) => a.observedAt.localeCompare(b.observedAt)).slice(-30);
 }
 
+export function updateCooldownArchive(previous, snapshot) {
+  const raw = previous?.history ?? [];
+  // Aggregate before applying the 30-observation cap, including on the first upgrade.
+  return {
+    history: appendCooldownHistory(raw, snapshot),
+    days: aggregateDays([...raw, snapshot], previous?.days),
+  };
+}
+
 export function dailyMethods(rows, recipes) {
   const market = indexListings(rows);
   return { farm: rankFarm(market), craft: rankCraft(market, recipes), flips: rankFlips(market) };
@@ -210,13 +220,19 @@ async function refresh(destination, previousFile) {
   // Keep a recent published snapshot on unrelated site builds to avoid rereading the market.
   const feeBps = Number(process.env.WOW_COOLDOWN_FEE_BPS || defaultCooldownFeeBps);
   if (!Number.isInteger(feeBps) || feeBps < 0 || feeBps > 10000) throw new Error('Invalid cooldown auction fee');
+  const overrides = JSON.parse(process.env.WOW_COOLDOWN_HOURS || '{}');
+  if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides) ||
+      Object.entries(overrides).some(([id,h]) => !cooldownRecipes.some(r => String(r.id) === id) || !positive(h) || h > 8760))
+    throw Error('Invalid cooldown hours by item ID');
+  const configured = cooldownRecipes.map(r => ({...r, hours: overrides[r.id] ?? r.hours}));
   const interval = Number(process.env.WOW_REFRESH_HOURS || 20);
   if (!Number.isInteger(interval) || interval < 1 || interval > 168) throw Error('Invalid market refresh interval');
   const previous = previousFile ? readMarket(JSON.parse(await readFile(previousFile, 'utf8'))) : undefined;
   if (previous) {
     if ((process.env.GITHUB_EVENT_NAME !== 'schedule' || process.env.WOW_REFRESH_HOURS) && previous.status === 'ready' &&
         previous.enchant && previous.farm && previous.craft && previous.craftModel === conversionModel && previous.comparedHouses &&
-        previous.cooldown?.model === cooldownModel && previous.cooldown.feeBps === feeBps && !previous.cooldown.delayed &&
+        previous.cooldown?.model === cooldownModel && configured.every(r => previous.cooldown.rows.some(p => p.id === r.id && p.hours === r.hours)) &&
+        previous.cooldown.feeBps === feeBps && !previous.cooldown.delayed &&
         Date.now() - Date.parse(previous.observedAt) < interval * hours) {
       await writeFile(destination, JSON.stringify(previous) + '\n');
       return;
@@ -250,7 +266,7 @@ async function refresh(destination, previousFile) {
   const farm = rankFarm(market);
   const craft = rankCraft(market, recipes);
   const flips = rankFlips(market);
-  const cooldownRows = priceCooldowns(market, feeBps);
+  const cooldownRows = priceCooldowns(market, feeBps, configured);
   await Promise.all(cooldownRows.map(async row => {
     const prior = previous?.cooldown?.rows.find(item => item.id === row.id)?.mediaIcon;
     if (prior) {
@@ -266,9 +282,9 @@ async function refresh(destination, previousFile) {
       // Item media can lag the Forever auction API. The row still has its profession icon.
     }
   }));
-  const history = appendCooldownHistory(previous?.cooldown?.history, { observedAt, houseId, feeBps,
-    rows: cooldownRows.map(({ id, group, sale, listed, materials, cost, profit, daily }) =>
-      ({ id, group, sale, listed, materials: materials.map(({ id, unitPrice, total }) => ({ id, unitPrice, total })), cost, profit, daily })),
+  const archive = updateCooldownArchive(previous?.cooldown, { observedAt, houseId, feeBps,
+    rows: cooldownRows.map(({ id, group, sale, listed, fee, hours, quantity, materials, cost, profit, daily }) =>
+      ({ id, group, sale, listed, fee, hours, quantity, materials: materials.map(({ id, unitPrice, total }) => ({ id, unitPrice, total })), cost, profit, daily })),
   });
   const items = new Map();
   function lookup(id) {
@@ -293,7 +309,7 @@ async function refresh(destination, previousFile) {
     });
   const result = readMarket({ enchant, schemaVersion: 1, game: 'wow-forever', region: 'kr', faction: 'horde',
     status: 'ready', feeBps: 500, houseId, listingCount, comparedHouses, observedAt, picks, farm, craft, craftModel: conversionModel, recipesChecked: recipes.length,
-    cooldown: { model: cooldownModel, feeBps, rows: cooldownRows, history } });
+    cooldown: { model: cooldownModel, feeBps, rows: cooldownRows, ...archive } });
   if (Buffer.byteLength(JSON.stringify(result)) >= marketFeedLimit) throw Error('Market snapshot too large');
   await writeFile(destination, JSON.stringify(result) + '\n');
   const report = `KR Horde #${houseId}: ${listingCount} active listings, ${comparedHouses} houses compared; ${farm.length} farming, ${craft.length} crafting, ${picks.length} resale candidates; observed ${observedAt}`;

@@ -33,7 +33,9 @@ const paths = [
     .map(name => 'shared/hina/' + name + '.js'),
   ...bundleAssets.map(name => 'shared/hina/assets/' + name),
 ];
-if ((await readSource('index.html', 'utf8')).includes('./house/panel.js')) {
+const page = await readSource('index.html', 'utf8');
+if (page.includes('id="wow-trends"')) paths.push('games/cooldown-trends.js', 'games/cooldown-chart.js');
+if (page.includes('./house/panel.js')) {
   paths.push('house/panel.js', 'house/panel.css', 'house/data.js');
 }
 const contents = new Map();

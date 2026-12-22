@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readHouse, uniqueNotices, dayInKorea, shiftDay } from '../house/data.js';
 import { readMarket } from '../games/market-data.js';
+import { analyze, timeline, kstDay } from '../games/cooldown-trends.js';
 import { quote } from '../games/profit.js';
 import { conversions } from '../games/wow-conversions.js';
 import raid from '../games/forever/raid.json' with {type:'json'};
@@ -50,9 +51,11 @@ export function market(raw, now, profile) {
     return r;
   }
   for (const [id,name] of Object.entries(d?.materials ?? {})) item(+id,name);
+  const trends = m.cooldown && timeline(m);
   for (const r of m.cooldown?.rows ?? []) {
     Object.assign(item(r.id,r.name),{price:r.sale,listed:r.listed,cost:r.cost,profit:r.profit,
       fee:r.fee,hours:r.hours,daily:r.daily,monthly:r.monthly,shared:r.group,
+      marketTrend:analyze(trends,r,kstDay(m.observedAt)),
       roi:r.cost && r.profit!=null ? Math.round(r.profit*10000/r.cost)/100:null,
       inputs:r.materials.map(i=>[i.id,i.quantity])});
     for (const i of r.materials) item(i.id,i.name);
