@@ -140,6 +140,9 @@
 #roster p { margin:8px 0; }
 #roster .cd-stats { margin:8px 0; }
 #roster .cd-stats > div { background:#f5f7f2; min-width:0; }
+#roster .profession-cards > div { display:flex; flex-direction:column; gap:3px; overflow-wrap:anywhere; }
+#roster .profession-craft-badge { display:block; align-self:stretch; margin-top:4px; padding:4px 6px; border-radius:6px; background:#e2efdf; color:#315a3b; font-size:.78rem; font-weight:700; }
+#roster .profession-craft-note { display:block; color:var(--muted); font-size:.72rem; line-height:1.35; }
 #roster canvas { display:block; width:100%; height:215px; touch-action:pan-y; }
 #roster .cd-legend { margin-block:8px; }
 #roster output { display:block; padding:6px 10px; border-radius:6px; background:#f1f5ee; }
