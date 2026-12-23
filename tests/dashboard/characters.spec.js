@@ -137,3 +137,33 @@ test('one item surface across keyboard, hover, touch and character changes',asyn
   }
   expect(images).toBe(1);
 });
+
+test('installed policy admits Blizzard media in the account view',async({page})=>{
+  const {readFile}=await import('node:fs/promises');
+  const policy=(await readFile('sw.js','utf8')).match(/'Content-Security-Policy': "([^"]+)"/)[1];
+  const base='https://render.worldofwarcraft.com/forever-kr/icons/56/';
+  const requests=[];
+  await page.route('http://127.0.0.1:8791/',async route=>{
+    const response=await route.fetch();
+    await route.fulfill({response,headers:{...response.headers(),'content-security-policy':policy}});
+  });
+  await page.route(base+'*',r=>{
+    requests.push(r.request().url());
+    return r.fulfill({path:'pwa/icon-192.png',contentType:'image/png'});
+  });
+  await page.goto('/#wow-characters');
+  await page.evaluate(async base=>{
+    const {characterSession}=await import('/games/character-panel.js');
+    const p={name:'검수',job:'성기사',classId:2,level:60,stats:{health:100},at:new Date().toISOString(),
+      groups:[],professions:[{id:165,name:'Leatherworking',rank:250,max:300}],
+      equipment:[{slot:'HEAD',item:10749,name:'투구',mediaUrl:base+'133124.jpg',enchants:[]}]};
+    characterSession(async()=>({worker:true,oauth:{state:'linked',verified:1,total:1},
+      main:p.name,profiles:[{name:p.name,days:[p]}],summaries:[p]}));
+  },base);
+  for (const selector of ['.account-roster','[data-slot=HEAD]','.profession-cards']) {
+    const frame=page.locator(selector+' .wow-emblem').first();
+    await frame.scrollIntoViewIfNeeded();
+    await expect(frame.locator('canvas')).toBeVisible();
+  }
+  expect(requests).toEqual(expect.arrayContaining(['classicon_paladin','133124','trade_leatherworking'].map(k=>base+k+'.jpg')));
+});

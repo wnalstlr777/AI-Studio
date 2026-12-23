@@ -199,6 +199,11 @@ function bar(...children) {
   node.append(...children);
   return node;
 }
+// Blizzard KR Forever static media. Never interpolate user-supplied names.
+const classIcons={1:'warrior',2:'paladin',3:'hunter',4:'rogue',5:'priest',7:'shaman',8:'mage',9:'warlock',11:'druid'};
+const skillIcons={197:'trade_tailoring',165:'trade_leatherworking',171:'trade_alchemy',164:'trade_blacksmithing',
+  182:'trade_herbalism',202:'trade_engineering',333:'trade_engraving',186:'trade_mining',393:'inv_misc_pelt_wolf_01'};
+const original=file=>file?'https://render.worldofwarcraft.com/forever-kr/icons/56/'+file+'.jpg':null;
 function chip(item,p,main,state) {
   const name=item.name;
   const job=p?.job??item.job??'직업 미확인';
@@ -212,8 +217,9 @@ function chip(item,p,main,state) {
   line.dataset.name=name;
   const label=el('strong',(name===main?'본캐 · ':'')+name);
   label.append(el('small',job+' · '+(item.level??p?.level??'—')));
-  line.append(icon(null,job.slice(0,1)),label);
   const classKey=p?.classId??item.classId??({'전사':1,'성기사':2,'사냥꾼':3,'도적':4,'사제':5,'주술사':7,'마법사':8,'흑마법사':9,'드루이드':11})[job];
+  const file=classIcons[classKey];
+  line.append(icon(original(file && 'classicon_'+file),job.slice(0,1)),label);
   mark(line.firstChild,({1:'sword',2:'shield',3:'bow',4:'blade',5:'star',7:'bolt',8:'wand',9:'moon',11:'leaf'})[classKey]);
   if (state) label.append(el('small',state));
   const specs=p?.groups.find(g=>g.active)?.specs.filter(s=>s.points>0).map(s=>s.name+' '+s.points);
@@ -493,10 +499,10 @@ function render() {
     else recipes.append(el('p',names===null?'API 목록 미제공':'반환된 제작법 없음','muted'));
     if (s.secondary) continue;
     const badges=professionCraftBadges(s,rows);
+    const key=s.id??({'재봉술':197,'가죽세공':165,'연금술':171,'대장기술':164,'약초채집':182,'기계공학':202,'마법부여':333,'채광':186,'무두질':393})[professionName(s.name)];
     const skill=tile(title+' · '+rank,[names?'습득 제작법 '+names.length+'개':'제작법 미제공',
       ...rows.filter(r=>professionName(r.skill)===professionName(s.name)).map(r=>r.name+' · 요구 '+r.rank+' · '+r.status),
-      ...badges.map(b=>b.detail+' · '+b.cooldown)],null,title[0]);
-    const key=s.id??({'재봉술':197,'가죽세공':165,'연금술':171,'대장기술':164,'약초채집':182,'기계공학':202,'마법부여':333,'채광':186,'무두질':393})[professionName(s.name)];
+      ...badges.map(b=>b.detail+' · '+b.cooldown)],original(skillIcons[key]),title[0]);
     mark(skill.firstChild,({197:'needle',165:'hide',171:'flask',164:'hammer',182:'leaf',202:'ring',333:'wand',186:'gem',393:'blade'})[key]);
     for(const badge of badges) skill.lastChild.append(el('small',badge.label+' · '+badge.detail,'profession-craft-badge'));
     skillCards.append(skill);

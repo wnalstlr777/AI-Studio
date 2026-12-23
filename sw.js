@@ -262,7 +262,7 @@ async function cachedFile(request, channel, sequence, path) {
   const type = TYPES[path.split('.').at(-1)];
   return new Response(response.body, { headers: {
     'Content-Type': type, 'X-Content-Type-Options': 'nosniff',
-    'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://api.github.com https://hina-api.wnalstlr777.workers.dev; object-src 'none'; base-uri 'self'",
+    'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://render.worldofwarcraft.com; connect-src 'self' https://api.github.com https://hina-api.wnalstlr777.workers.dev; object-src 'none'; base-uri 'self'",
   } });
 }
 
