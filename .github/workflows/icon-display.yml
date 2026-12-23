@@ -19,13 +19,6 @@ jobs:
             const u=new URL(r.url());
             if(r.request().resourceType()==='image' && /^https:$/.test(u.protocol) && /icon|wow|item/i.test(u.href))samples.add((u.host+u.pathname).replace(/[^a-z0-9_.\/-]/gi,'').slice(0,120));
           });
-          import {createHash} from 'node:crypto';
-          const names='classicon_warrior classicon_paladin classicon_hunter classicon_rogue classicon_priest classicon_shaman classicon_mage classicon_warlock classicon_druid trade_tailoring trade_leatherworking trade_alchemy trade_blacksmithing trade_herbalism trade_engineering trade_engraving trade_mining inv_misc_pelt_wolf_01 inv_misc_food_15 trade_fishing spell_holy_sealofsacrifice 136248 136243 135966 136245 133971 135920 132355 132222 132320 135940 136052 135932 136145 625999'.split(' ');
-          for (let i=0;i<names.length;i+=4) await Promise.all(names.slice(i,i+4).map(async name=>{
-            const r=await fetch('https://render.worldofwarcraft.com/forever-kr/icons/56/'+name+'.jpg');
-            const bytes=Buffer.from(await r.arrayBuffer());
-            console.log('::notice title=Icon::'+name+' '+bytes.length+' '+createHash('sha256').update(bytes).digest('hex').slice(0,8));
-          }));
           try {
             const r=await page.goto('https://wowf.io/',{waitUntil:'domcontentloaded',timeout:22000});
             await page.waitForTimeout(4000);
