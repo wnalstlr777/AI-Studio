@@ -1,3 +1,4 @@
+import {attachMedia} from './item-media.mjs';
 import {client} from './battle-net.mjs';
 
 export const publicName = '잠만 요';
@@ -44,7 +45,7 @@ export function rosterSlug(c) {
     return link.slug;
 }
 
-export async function collectProfile(input, request, now = new Date(), expectedId, slug) {
+export async function collectProfile(input, request, now = new Date(), expectedId, slug, priorEquipment) {
   const name = cleanName(input);
   request ??= await client();
   const base='/profile/wow/character/';
@@ -67,13 +68,14 @@ export async function collectProfile(input, request, now = new Date(), expectedI
     if (!part?.character || (info.id && part.character.id && part.character.id !== info.id)) throw Error('identity');
   }
   const equipment = (gear.equipped_items ?? []).map(i => ({
-    slot:i.slot.type, label:label(i.slot.name), item:i.item.id, name:label(i.name),
+    quality:label(i.quality?.type),slot:i.slot.type, label:label(i.slot.name), item:i.item.id, name:label(i.name),
     armor:number(i.armor?.value),dps:number(i.weapon?.dps?.value),
     attributes:Object.fromEntries((i.stats??[]).map(s=>[s.type.type,number(s.value)])),
     set:gear.equipped_item_sets?.find(s=>s.items?.some(x=>x.item.id===i.item.id))?.item_set?.id,
     level:number(i.level?.value), enchants:(i.enchantments ?? []).map(e =>
       ({key:e.enchantment_id, text:label(e.display_string)}))
   }));
+  if (priorEquipment) await attachMedia(equipment,request,priorEquipment);
   const values = Object.fromEntries(stats.map(k => [k,number(attributes[k]?.effective ?? attributes[k]?.value ?? attributes[k])])
     .filter(([,v]) => v != null));
   if (!Object.keys(values).length) throw Error('statistics');
@@ -86,12 +88,12 @@ export async function collectProfile(input, request, now = new Date(), expectedI
   }));
   const professions = [...(skills.primaries ?? []),...(skills.secondaries ?? [])].flatMap(p =>
     (p.tiers?.length ? p.tiers : [{}]).map(t => ({
-      name:label(p.profession.name),tier:label(t.tier?.name),rank:number(t.skill_points),max:number(t.max_skill_points),
+      id:number(p.profession.id),secondary:skills.secondaries?.includes(p),name:label(p.profession.name),tier:label(t.tier?.name),rank:number(t.skill_points),max:number(t.max_skill_points),
       recipes:Array.isArray(t.known_recipes) ? t.known_recipes.map(r=>label(r.name)).filter(Boolean) : null
     })));
   const average = number(info.equipped_item_level) ?? (equipment.length && equipment.every(i=>i.level>0)
     ? Math.round(equipment.reduce((n,i)=>n+i.level,0)*10/equipment.length)/10 : null);
-  return {name,race:label(info.race?.name),faction:info.faction?.type,at:now.toISOString(),level:info.level,job:label(info.character_class.name),
+  return {name,race:label(info.race?.name),faction:info.faction?.type,at:now.toISOString(),level:info.level,classId:number(info.character_class.id),job:label(info.character_class.name),
     average,equipment,stats:values,groups,professions};
 }
 

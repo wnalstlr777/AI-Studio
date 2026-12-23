@@ -69,8 +69,17 @@ function compare(current,id,counts,hit) {
   return {id,delta,sets,effects,gain:old?round(score):null,source:candidate.source};
 }
 
+export function supportsProtection(profile,build=protection) {
+  if (!profile || profile.job!==build.job || profile.faction!==build.faction || profile.level!==60 ||
+      (profile.classId!=null && profile.classId!==2)) return false;
+  const active=profile.groups?.find(g=>g.active)?.specs.filter(s=>s.points>0)??[];
+  if (!active.length) return true; // Legacy snapshots: guide explicitly labelled as a reference.
+  const best=active.filter(s=>s.points===Math.max(...active.map(t=>t.points)));
+  return best.length===1 && ['보호','protection'].includes(best[0].name?.trim().toLowerCase());
+}
+
 export function evaluate(profile,market,prices,build=protection) {
-  if (!profile || profile.job!==build.job || profile.faction!==build.faction || profile.level!==60) return null;
+  if (!supportsProtection(profile,build)) return null;
   const equipped=Object.fromEntries(profile.equipment.map(i=>[i.slot,i]));
   const owned=new Set(profile.equipment.map(i=>i.item));
   const counts={};

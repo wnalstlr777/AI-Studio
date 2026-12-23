@@ -41,7 +41,8 @@ test('roster, history, private alts, crafting and lock',async({page,baseURL},inf
     await expect(box.locator('.profession-cards')).toContainText('정제기 필요');
     await expect(box.locator('.profession-cards')).toContainText('달빛 옷감 제작 가능');
     await expect(box).toContainText('레벨 +1');
-    await expect(box.locator('canvas')).toBeVisible();
+    await box.getByText('성장 기록',{exact:true}).click();
+    await expect(box.locator('canvas:not(.wow-emblem canvas)')).toBeVisible();
     const click=name=>box.getByRole('button',{name,exact:true}).click();
     for (const length of [7,90,30]) await click(length+'일');
     await box.getByLabel('성장 지표').selectOption('평균 아이템 레벨');
@@ -49,7 +50,9 @@ test('roster, history, private alts, crafting and lock',async({page,baseURL},inf
     await box.getByLabel('성장 지표').selectOption('레벨');
     await box.getByRole('button',{name:'방금 제작'}).first().click();
     await expect(box).toContainText('다음 제작');
-    await box.getByText('장비와 능력치',{exact:true}).click();
+    await box.getByRole('button',{name:'기록 취소'}).first().click();
+    await expect(box.getByText(/다음 제작/)).toHaveCount(0);
+    await expect(box.locator('.wow-board')).toBeVisible();
     await box.getByText('특성 구성',{exact:true}).click();
     await box.screenshot({path:info.outputPath('roster.png')});
     expect(await box.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBeTruthy();
@@ -76,4 +79,61 @@ test('roster, history, private alts, crafting and lock',async({page,baseURL},inf
     await expect(box).toContainText('본캐 · 잠만 요');
     expect(errors).toEqual([]);
   } finally {srv.close();db.db.close();}
+});
+
+test('one item surface across keyboard, hover, touch and character changes',async({page},info)=>{
+  const touch=info.project.name==='mobile';
+  let images=0;
+  const src='https://render.worldofwarcraft.com/forever-kr/icons/56/helm.jpg';
+  await page.route(src,r=>{images++;return r.fulfill({status:404});});
+  const names=['가','나','다','라','마','바','사'];
+  await page.route('**/games/wow-profile.json',r=>r.fulfill({status:404}));
+  await page.goto('/#wow-characters');
+  await page.evaluate(async({names,src})=>{
+    const {characterSession}=await import('/games/character-panel.js');
+    const profiles=names.map(name=>({name,days:[{name,at:new Date().toISOString(),job:'사제',level:9,
+      stats:{health:101},groups:[],professions:[],equipment:[{item:11,name:name+' 투구',slot:'HEAD',
+        mediaUrl:src,enchants:[{text:'체력 +5'}]},{item:12,name:'고리',slot:'FINGER_2',enchants:[]}]}]}));
+    characterSession(async()=>({worker:true,oauth:{state:'linked',verified:7,total:7},main:names[0],profiles,
+      summaries:profiles.map(c=>c.days[0])}));
+  },{names,src});
+  const box=page.locator('#roster'),head=box.locator('[data-slot=HEAD] button'),tip=page.getByRole('tooltip');
+  await head.scrollIntoViewIfNeeded();
+  await expect.poll(()=>images).toBe(1);
+  await expect(head.locator('canvas')).toHaveCount(0);
+  await expect(box.locator('.wow-goal')).toHaveCount(0);
+  if (touch) await head.tap();
+  else await head.hover();
+  await expect(tip).toContainText('체력 +5');
+  expect(await tip.evaluate(t=>{const b=t.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight;})).toBeTruthy();
+  if(touch) {
+    await head.tap();
+    await expect(tip).toHaveCount(0);
+    await head.tap();
+    await page.touchscreen.tap(2,2);
+    await expect(tip).toHaveCount(0);
+  } else {
+    await page.mouse.move(0,0);
+    await head.focus();
+    await expect(tip).toBeVisible();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Escape');
+    await expect(head).toBeFocused();
+    await expect(tip).toHaveCount(0);
+  }
+  await head.click();
+  await expect(tip).toBeVisible();
+  await page.evaluate(()=>window.scrollBy(0,40));
+  await expect(tip).toHaveCount(0);
+  expect(images).toBe(1);
+  await head.click();
+  await expect(tip).toBeVisible();
+  await page.setViewportSize({width:touch?390:1280,height:800});
+  await expect(tip).toHaveCount(0);
+  for (const [i,name] of names.entries()) {
+    await box.locator('.account-roster button').nth(i).click();
+    await expect(head).toContainText(name+' 투구');
+    await expect(box.locator('.account-roster [aria-pressed=true]')).toHaveCount(1);
+  }
+  expect(images).toBe(1);
 });

@@ -54,3 +54,31 @@ test('gear auction history uses KST, actual material tiers and exact day prices'
   assert.match(q.advice,/제작/);
   assert.equal(deal(id,prices,{...feed,houseId:99},10),null);
 });
+
+test('known non-protection specialization suppresses protection targets',()=>{
+  const p={...profile([]),groups:[{active:true,specs:[{name:'신성',points:32},{name:'보호',points:10}]}]};
+  assert.equal(evaluate(p),null);
+});
+
+test('KR media requests are deduplicated, bounded and retain good prior icons',async()=>{
+  const {attachMedia}=await import('../scripts/item-media.mjs');
+  const icon='https://render.worldofwarcraft.com/forever-kr/icons/56/helm.jpg';
+  let count=0,running=0,peak=0;
+  const request=async(path,kind,locale)=>{
+    count++;
+    peak=Math.max(peak,++running);
+    await new Promise(resolve=>setTimeout(resolve,10));
+    running--;
+    if (path.endsWith('/4')) throw Error('Blizzard HTTP 404 at fixture');
+    if (kind!=='static'||locale!=='ko_KR'||!path.startsWith('/data/wow/media/item/')) throw Error('path');
+    return Response.json({assets:[{key:'icon',value:path.endsWith('/5')?'https://example.org/item.jpg':icon}]});
+  };
+  const rows=[1,1,2,3,4,5,6].map(item=>({item}));
+  await attachMedia(rows,request,[{item:4,mediaUrl:icon,mediaAt:0}]);
+  await attachMedia(rows,request);
+  assert.equal(count,6);
+  assert.ok(peak<=3);
+  assert.equal(rows[4].mediaUrl,icon);
+  assert.equal(rows[5].mediaUrl,undefined);
+  assert.equal(rows[0].mediaUrl,icon);
+});

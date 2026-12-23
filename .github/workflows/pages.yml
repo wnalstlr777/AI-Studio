@@ -18,6 +18,8 @@ on:
       - 'house/**'
       - 'scripts/*house*.mjs'
       - 'scripts/refresh-wow-market.mjs'
+      - 'scripts/item-media.mjs'
+      - 'scripts/verify-live-roster.mjs'
       - 'scripts/battle-net.mjs'
       - 'scripts/wow-profile.mjs'
       - 'scripts/stage-wow-profile.mjs'
@@ -190,6 +192,10 @@ jobs:
           exit 1
 
 
+      - name: Verify public GAME layout and item details in Chromium
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" node scripts/verify-live-roster.mjs "$PAGE_URL"
       - name: Signal private HINA AI BRAIN after verified deployment
         env:
           HINA_ENDPOINT: ${{ vars.HINA_BRAIN_URL }}

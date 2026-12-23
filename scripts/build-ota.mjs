@@ -36,6 +36,7 @@ const paths = [
 const page = await readSource('index.html', 'utf8');
 if (page.includes('BiS 파밍')) paths.push('games/forever-bis.js','games/bis-analysis.js','games/bis-panel.js','games/gear-market.js');
 if (page.includes('id="wow-characters"')) paths.push('games/character-analysis.js','games/character-panel.js');
+if ((await readSource('games/wow-panel.js','utf8')).includes('./item-detail.js')) paths.push('games/item-detail.js');
 if (page.includes('id="wow-trends"')) paths.push('games/cooldown-trends.js', 'games/cooldown-chart.js');
 if (page.includes('./house/panel.js')) {
   paths.push('house/panel.js', 'house/panel.css', 'house/data.js');

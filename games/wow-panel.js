@@ -1,3 +1,4 @@
+import {icon,describe} from './item-detail.js';
 import { characterMarket } from './character-panel.js';
 import { renderTrends } from './cooldown-chart.js';
 import { profitPanel } from './profit-panel.js';
@@ -79,17 +80,9 @@ function showCooldowns(market, previous) {
     const item = node('details', '', 'wow-cooldown-item');
     const summary = node('summary', '', 'wow-cooldown-row');
     const title = node('span', '', 'wow-cooldown-name');
-    const iconName = row.mediaIcon ?? row.icon;
-    if (/^[a-z0-9_]+$/.test(iconName ?? '')) {
-      const icon = node('img');
-      icon.src = 'https://render.worldofwarcraft.com/us/icons/36/' + iconName + '.jpg';
-      icon.width = 28;
-      icon.height = 28;
-      icon.alt = '';
-      icon.loading = 'lazy';
-      icon.addEventListener('error', () => icon.remove());
-      title.append(icon);
-    }
+    title.append(icon(row.mediaUrl,row.name[0]));
+    describe(summary,[row.name,'#'+row.id,'원가 '+gold(row.cost)+' · 수수료 '+gold(row.fee),
+      ...row.materials.map(m=>m.name+' × '+m.quantity),'하루 예상 '+gold(row.daily)]);
     const name = node('span', row.name);
     if (winners.get(row.group) === row) name.append(node('small',
       row.group === 'transmute-310' ? '공유 쿨타임 추천' : '제작 추천', 'wow-gain'));

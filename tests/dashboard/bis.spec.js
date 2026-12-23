@@ -30,7 +30,7 @@ test('Forever protection, upgrade targets, trade chart and re-evaluation',async(
   await expect(guide).toContainText('1.50%p');
   await guide.getByText('경매장과 직접 제작 비교',{exact:true}).click();
   await guide.getByLabel('거래 장비').selectOption('22383');
-  await expect(guide.locator('canvas')).toBeVisible();
+  await expect(guide.locator('canvas:not(.wow-emblem canvas)')).toBeVisible();
   await expect(guide).toContainText('12.5골드');
   await guide.locator('summary').filter({hasText:/^허리 ·/}).click();
   await guide.getByText(/최종 BiS.*Rootbound Girdle/).click();

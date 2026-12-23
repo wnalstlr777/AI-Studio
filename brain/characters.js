@@ -20,7 +20,7 @@ export function characterStore(db, collect=collectProfile) {
     pending.add(name);
     const prior = read(name);
     try {
-      const snapshot = await collect(name,link?.request,new Date(),link?.uid);
+      const snapshot = await collect(name,link?.request,new Date(),link?.uid,undefined,prior?.days?.at(-1)?.equipment??[]);
       if (link && !link.active()) throw Error('disconnected');
       const current = read(name);
       const next = record(current,snapshot);

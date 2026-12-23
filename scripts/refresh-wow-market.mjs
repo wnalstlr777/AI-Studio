@@ -1,3 +1,4 @@
+import {attachMedia} from './item-media.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { aggregateDays, kstDay } from '../games/cooldown-trends.js';
@@ -271,21 +272,11 @@ async function refresh(destination, previousFile) {
   const craft = rankCraft(market, recipes);
   const flips = rankFlips(market);
   const cooldownRows = priceCooldowns(market, feeBps, configured);
-  await Promise.all(cooldownRows.map(async row => {
-    const prior = previous?.cooldown?.rows.find(item => item.id === row.id)?.mediaIcon;
-    if (prior) {
-      row.mediaIcon = prior;
-      return;
-    }
-    try {
-      const media = await (await request('/data/wow/media/item/' + row.id, 'static')).json();
-      const icon = media.assets?.find(asset => asset.key === 'icon')?.value;
-      const name = typeof icon === 'string' && /\/([a-z0-9_]+)\.jpg$/i.exec(icon)?.[1];
-      if (name) row.mediaIcon = name.toLowerCase();
-    } catch {
-      // Item media can lag the Forever auction API. The row still has its profession icon.
-    }
-  }));
+  await attachMedia(cooldownRows,request,previous?.cooldown?.rows,'id');
+  for (const row of cooldownRows) {
+    const icon=row.mediaUrl?.split('/').at(-1).split('.')[0] ?? previous?.cooldown?.rows.find(r=>r.id===row.id)?.mediaIcon;
+    if (icon) row.mediaIcon=icon;
+  }
   const archive = updateCooldownArchive(previous?.cooldown, { observedAt, houseId, feeBps,
     rows: cooldownRows.map(({ id, group, sale, listed, fee, hours, quantity, materials, cost, profit, daily }) =>
       ({ id, group, sale, listed, fee, hours, quantity, materials: materials.map(({ id, unitPrice, total }) => ({ id, unitPrice, total })), cost, profit, daily })),

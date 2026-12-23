@@ -1,3 +1,4 @@
+import {describe,icon,mark,tile} from './item-detail.js';
 import {gear,protection as build,patterns,special} from './forever-bis.js';
 import {evaluate,equippedStats,labels,slotNames} from './bis-analysis.js';
 import {gold,growth} from './character-analysis.js';
@@ -40,7 +41,7 @@ let load, lastMarket;
 function metadata(at){
   if (lastMarket!==at) { load=null; lastMarket=at; }
   load??=fetch(new URL('games/wow-bis.json',appRoot(import.meta.url)),{credentials:'omit',cache:'no-cache',
-    signal:AbortSignal.timeout(12000)}).then(r=>r.ok?r.json():Promise.reject()).catch(()=>{load=null;return {};});
+    signal:AbortSignal.timeout(12000)}).then(r=>r.ok?r.json():Promise.reject()).catch(()=>({}));
   return load;
 }
 export function bisPanel(box,profile,market,briefing) {
@@ -106,22 +107,20 @@ export function bisPanel(box,profile,market,briefing) {
       grid.append(card);
     }
     content.append(grid,el('h4','부위별 성장 경로'),muted('아이템 이름을 펼치면 능력치, 세트 변화, 획득 조건을 확인할 수 있습니다.'));
-    function item(id,title,option,current) {
+    function item(id,title,option,current,baseline) {
       const entry=gear[id], meta=data.items?.[id];
       const titleText=current?.name ?? name(id);
       const stats=values(current?equippedStats(current):entry?.stats);
       const detail=fold(title+' · '+titleText);
+      const baselineStats=equippedStats(baseline);
       const head=detail.firstChild;
-      head.title=[titleText,'#'+id,stats,special[id]].filter(Boolean).join(' · ');
-      if (/^https:\/\/render\.worldofwarcraft\.com\/forever-kr\/icons\/\d+\/[a-z0-9_]+\.jpg$/i.test(meta?.icon)) {
-        const icon=el('img');icon.width=30;icon.height=30;icon.alt='';icon.loading='lazy';icon.src=meta.icon;
-        icon.onerror=()=>icon.remove();head.prepend(icon);
-      }
+      head.prepend(icon(current?.mediaUrl??meta?.icon,'BiS',current?.quality));
+      describe(head,[titleText,'#'+id,stats,special[id],option && acquisition(option.source)]);
       detail.append(muted('#'+id+' · '+(meta?.name?'Battle.net KR · ':'')+(entry?'포에버 자료 '+entry.checked:'전정실')),
         text(stats || '고정 능력치 정보 없음'));
       if (special[id]) detail.append(text(special[id]));
       if (option) {
-        detail.append(text(acquisition(option.source)),text('현재 대비 '+points(option.gain)+' · '+(values(option.delta)||'고정 수치 비교 없음')));
+        detail.append(text(acquisition(option.source)),text('현재 대비 '+points(option.gain)+' · '+(values(Object.fromEntries(Object.entries(option.delta).filter(([key])=>Number.isFinite(baselineStats?.[key]) && Number.isFinite(entry?.stats?.[key]))))||'고정 수치 비교 없음')));
         for (const note of [...option.sets,...option.effects]) detail.append(text(note));
         if (meta?.level) detail.append(muted('필요 레벨 '+meta.level));
         if (entry.trade) detail.append(text('착용 시 귀속 · 경매장 '+gold(option.price?.sale)));
@@ -131,14 +130,14 @@ export function bisPanel(box,profile,market,briefing) {
     for (const r of rows) {
       const d=fold(slotNames[r.slot]+' · '+(r.done?'최종 달성':r.best?'교체 후보 '+points(r.best.gain):'비교 필요'));
       const current=r.current;
-      d.append(text((current?.name??'미착용')+' → '+(r.step?name(r.step.id)+' → ':'')+name(r.final)));
+      d.append(text((current?.name??'장비 미확인')+' → '+(r.step?name(r.step.id)+' → ':'')+name(r.final)));
       if (current) d.append(item(current.item,'착용',null,current));
       d.append(muted('현재 마법부여 · '+(current?.enchants.map(e=>e.text||e.key).join(', ')||'표시 없음')+
         (r.enchant?' / 목표 · '+r.enchant:'')));
       for (const o of r.options) {
         const title=[o.id===r.pre?'공격대 이전':'',o.id===r.final?'최종 BiS':'',
           o===r.best?'추천':'',o.owned?'착용 중':''].filter(Boolean).join(' · ') || '대체';
-        d.append(item(o.id,title,o));
+        d.append(item(o.id,title,o,undefined,current));
       }
       content.append(d);
     }
@@ -171,4 +170,57 @@ export function bisPanel(box,profile,market,briefing) {
   box.addEventListener('toggle',draw);
   if (box.open) draw();
   return ()=>{active=false;dispose?.();};
+}
+
+// Slot pairing is shared with the full guide, including interchangeable rings.
+export function equipmentBoard(p,market,stats) {
+  const board=el('div',null,'wow-board');
+  const slots=el('div',null,'wow-slots');
+  board.append(slots,stats);
+  const result=evaluate(p,market);
+  const targets=new Map(result?.rows.map(r=>[r.slot,r]));
+  const equipped=new Map(p.equipment.map(i=>[i.slot,i]));
+  const pending=[];
+  function item(id,title,details,i,symbol) {
+    const b=tile(title,['#'+id,...details],i?.mediaUrl,symbol,i?.quality);
+    if (!i?.mediaUrl) pending.push([id,b,symbol,i?.quality]);
+    return b;
+  }
+  for (const key of new Set([...Object.keys(slotNames),...equipped.keys()])) {
+    const i=equipped.get(key),r=targets.get(key);
+    const label=i?.label??(key==='RANGED'?'원거리':slotNames[key]??key);
+    const cell=el('div',null,'wow-slot');
+    cell.dataset.slot=key;
+    const symbol=label.slice(0,1);
+    if (i?.item) {
+      const current=item(i.item,i.name??'#'+i.item,[label,i.quality,i.level!=null?'아이템 레벨 '+i.level:'',
+        p.level===60?values(equippedStats(i)):i.armor!=null?'방어도 '+i.armor:'',...Object.entries(i.attributes??{}).filter(([,n])=>Number.isFinite(n)).map(([k,n])=>k+' '+n),
+        i.enchants?.map(e=>e.text??e.key).join(' · ')||'마법부여 표시 없음',i.set?'세트 #'+i.set:'',
+        gear[i.item]?.source && acquisition(gear[i.item].source)],i,symbol);
+      mark(current.firstChild,({HEAD:'helm',MAIN_HAND:'sword',OFF_HAND:'shield',FINGER_1:'ring',FINGER_2:'ring',TRINKET_1:'gem',TRINKET_2:'gem',RANGED:'bow'})[key]);
+      current.lastChild.prepend(el('small',label+(i.level!=null?' · '+i.level:'')+(r?.done?' · 일치':'')));
+      cell.append(current);
+    } else cell.append(el('span',label+' · '+(i?.empty===true?'빈 슬롯':'미제공'),'wow-empty'));
+    if (r) {
+      const target=gear[r.final],opt=r.options.find(o=>o.id===r.final);
+      const old=equippedStats(i);
+      const diff=Object.entries(target.stats??{}).filter(([k,v])=>Number.isFinite(v)&&Number.isFinite(old?.[k]))
+        .map(([k,v])=>(labels[k]??k)+' '+signed(Number((v-old[k]).toFixed(2))));
+      const status=r.done?'일치':r.best?.id===r.final?'교체 후보':'목표';
+      const goal=item(r.final,target.name,[label+' · '+status,'보호 성기사 · '+build.phase+' · Forever Leveling BiS v1.18.2 · '+build.verified,
+        acquisition(target.source),'현재 '+(i?.name??'미확인'),diff.length?'공통 능력치 차이 '+diff.join(' · '):'수치 비교 보류',
+        ...(opt?.sets??[]),special[r.final],'대안 '+r.options.filter(o=>o.id!==r.final).map(o=>gear[o.id].name).join(' · ')],null,'BiS');
+      goal.classList.add('wow-goal');
+      goal.lastChild.textContent=status==='교체 후보'?'후보':status;
+      cell.append(goal);
+    }
+    slots.append(cell);
+  }
+  if (pending.length) metadata(market?.observedAt).then(data=>{
+    for (const [id,b,symbol,q] of pending) {
+      const src=data?.items?.[id]?.icon;
+      if (src&&b.isConnected) b.firstChild.replaceWith(icon(src,symbol,q));
+    }
+  });
+  return board;
 }

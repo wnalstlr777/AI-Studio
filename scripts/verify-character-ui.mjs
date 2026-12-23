@@ -40,9 +40,11 @@ try {
     });
     await page.goto('http://localhost:8791/#wow-characters');
     const box=page.locator('#roster');
-    await box.locator('canvas').waitFor({timeout:10000});
+    await box.getByText('성장 기록',{exact:true}).click();
+    await box.locator('canvas:not(.wow-emblem canvas)').waitFor({timeout:10000});
     if (report.rows.length) await box.getByText(report.rows[0].name+' · '+report.rows[0].status,{exact:true}).waitFor({timeout:10000});
-    for (const title of ['장비와 능력치','특성 구성']) await box.getByText(title,{exact:true}).click();
+    await box.locator('.wow-board').waitFor();
+    await box.getByText('특성 구성',{exact:true}).click();
     assert.ok(await box.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
     assert.ok((await box.innerText()).includes(report.p.job));
     if (analysis) {

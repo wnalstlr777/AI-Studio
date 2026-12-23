@@ -99,7 +99,7 @@ export class PrivateRoster extends DurableObject {
         for (const [name,id] of members) if (chars.has(id)) {
           const c=chars.get(id);
           entries.push([name,id,account.id,rosterSlug(c)]);
-          summaries.push({name,job:c.playable_class?.name,race:c.playable_race?.name,level:c.level});
+          summaries.push({name,classId:c.playable_class?.id,job:c.playable_class?.name,race:c.playable_race?.name,level:c.level});
         }
       }
       if (!await this.grant()) return;
@@ -175,7 +175,7 @@ export class PrivateRoster extends DurableObject {
             stage=({equipment:'장비',statistics:'능력치',professions:'전문기술',specializations:'특성'})[url.split('/').at(-1)]??'기본 정보';
             throw e;
           }
-        },new Date(),id,slug);
+        },new Date(),id,slug,(await this.character(id,owner).read())?.days?.at(-1)?.equipment??[]);
         if (!await this.grant()) return;
         stage='성장 기록 저장';
         await this.character(id,owner).save(p);
