@@ -271,3 +271,67 @@
 #roster .bis details[data-slot]>summary{flex-wrap:wrap}
 #roster .bis-piece>summary:focus-visible{outline-offset:-3px}
 #roster .bis-field span{overflow-wrap:anywhere}
+
+/* Shared priorities, independent of section and item rarity palettes */
+:root { --signal-good:#146440; --signal-risk:#a52822; --signal-action:#994400;
+  --signal-news:#155aaa; --signal-neutral:#52605c; }
+[data-tone=good] { --ink-state:var(--signal-good) }
+[data-tone=risk] { --ink-state:var(--signal-risk) }
+[data-tone=action] { --ink-state:var(--signal-action) }
+[data-tone=news] { --ink-state:var(--signal-news) }
+[data-tone=neutral] { --ink-state:var(--signal-neutral) }
+body .signal, body [role=status][data-priority]:is([data-priority="0"],[data-priority="1"]):not(:empty) {
+  display:inline-block; color:var(--ink-state); font-size:.88rem; line-height:1.55;
+  padding:3px 8px; border-radius:5px; background:color-mix(in srgb,var(--ink-state) 8%,white);
+  font-weight:650; overflow-wrap:anywhere; font-variant-numeric:tabular-nums;
+}
+body [data-priority]:is([data-priority="0"],[data-priority="1"],[data-priority="2"]):not(:empty) {
+  border-inline-start:3px solid var(--ink-state); font-weight:700;
+}
+body :is(.signal,[role=status])[data-priority="0"]:not(:empty)::before { content:"! "; font-weight:900 }
+body .signal[data-priority="2"]::before {content:"◆ ";font-size:.72em}
+body .signal[data-priority="4"] {background:transparent;font-size:.83rem;font-weight:500}
+body .signal[data-priority="1"]::before {content:"› ";font-weight:900}
+body [role=status][data-priority][hidden] {display:none}
+body .signal-row {display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:7px 0}
+body .signal-row > * {max-width:100%;min-width:0;overflow-wrap:anywhere}
+body .signal-row input, body .signal-row select {box-sizing:border-box;padding:7px;border:1px solid #94a79a;border-radius:6px;font:inherit;background:white;color:#203d30}
+body .signal-row label {display:grid;gap:3px;flex:1 1 130px;font-size:.86rem}
+body .signal-row label > * {min-width:0;width:100%}
+body .signal-row button {min-height:38px}
+body .signal-row + .signal-row {padding-top:6px;border-top:1px solid #cad7cd}
+body .signal-row [data-tone],body .cd-stats strong[data-tone] {color:var(--ink-state)}
+body .cd-stats > div:first-child {background:white;border-color:#829988;font-size:1.06rem}
+body .recipe-grid article[data-priority="1"] {background:#fff5e7}
+body .recipe-grid article[data-priority="2"] {background:#eef5ff}
+body .recipe-grid article[data-priority] {font-weight:400}
+body .house-card[data-priority] {font-weight:400}
+body .house-card summary .signal {margin-top:5px}
+body .house-card summary strong {display:block;margin-bottom:4px}
+body .house-card[data-priority="4"] summary strong {color:var(--signal-neutral)}
+body #mind-change:not(:empty) {color:var(--signal-news);font-weight:700}
+
+body .signal-row button,body .house-panel .signal-row button {
+  cursor:pointer; padding:7px 12px; border:1px solid #8aa391; border-radius:7px;
+  background:#f8fbf5;color:#254d36;font:inherit;font-size:.9rem;font-weight:650;
+}
+body .signal-row button:hover {background:#edf4eb}
+body .signal-row button[aria-pressed=true] {background:#24533b;color:white}
+body form.signal-row {align-items:flex-end}
+body .unit-compare {display:grid;grid-template-columns:auto minmax(50px,1fr);gap:4px 14px;max-width:510px;align-items:center;font-size:.84rem;margin:8px 0}
+body .unit-compare strong {grid-column:1/-1}
+body .unit-compare meter {width:100%;height:16px}
+body .unit-compare meter:last-child::-webkit-meter-optimum-value {background:#687c87}
+body .house-sources [data-tone],body #run-result[data-tone],body [role=status][data-tone=good] {color:var(--ink-state)}
+body .house-sources li {padding-inline-start:6px;margin-block:4px}
+body #run-result[data-priority="0"] {padding-inline-start:8px}
+body #roster .wow-slot .wow-goal[data-tone] {color:var(--ink-state);border-color:var(--ink-state);background:color-mix(in srgb,var(--ink-state) 8%,white)}
+body #roster .recipe-grid article {padding:6px;border-radius:6px}
+body #roster .recipe-grid .roster-bar {margin-top:auto}
+body #wow-trends .cd-legend .signal::before {border:none}
+body #wow-trends output .signal {display:block;width:fit-content;margin-bottom:4px}
+body #wow-trends summary {cursor:pointer;font-weight:650}
+body #wow-trends .cd-stats .wow-loss,body .game-panel .wow-loss {color:var(--signal-risk)}
+body #wow-trends .cd-stats .wow-gain,body .game-panel .wow-gain {color:var(--signal-good)}
+body #mind-domains [data-connected=true] {box-shadow:inset 0 -3px var(--signal-good)}
+body #mind-change:not([hidden]) {border-left:3px solid var(--signal-news);padding-inline-start:8px}

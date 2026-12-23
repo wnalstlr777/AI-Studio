@@ -1,3 +1,5 @@
+import {watchControl,watched,activity,editActivity,badge,eventLine,money,stamp} from './priority.js';
+
 import { analyze, average, change, dayLabel, kstDay, percent, timeline } from './cooldown-trends.js';
 import { cooldownWinners } from './market-data.js';
 
@@ -13,7 +15,14 @@ function el(tag, text, cls) {
   return node;
 }
 
-export function chart(parent, lines, start, end, points, metric) {
+export function chart(parent, lines, start, end, points, metric, events=[]) {
+  const days=new Map();
+  for(const e of events) {
+    const day=kstDay(new Date(e.at).toISOString());
+    if(day<start||day>end) continue;
+    if(!days.has(day)) days.set(day,[]);
+    days.get(day).push(e);
+  }
   const unit = metric ? '수치' : '골드';
   const format = metric ? n => n == null ? '—' : n.toLocaleString('ko-KR') : gold;
   const data = lines.map(([label,read], i) => ({
@@ -26,6 +35,7 @@ export function chart(parent, lines, start, end, points, metric) {
     label.style.color = line.color;
     legend.append(label);
   }
+  if(days.size) legend.append(badge('내 활동 · '+days.size+'일','news',2));
   parent.append(legend);
   if (!data.some(l => l.label !== '손익분기점' && l.values.some(Number.isFinite))) {
     parent.append(el('p','데이터 수집 중'));
@@ -68,9 +78,9 @@ export function chart(parent, lines, start, end, points, metric) {
     }
     ctx.fillText(unit,left-7,10);
     ctx.textAlign = 'left';
-    ctx.fillText(dayLabel(start),left,204);
+    ctx.fillText(dayLabel(start).slice(w<235?5:0),left,204);
     ctx.textAlign = 'right';
-    if (start !== end) ctx.fillText(dayLabel(end),w-right,204);
+    if (start !== end) ctx.fillText(dayLabel(end).slice(w<235?5:0),w-right,204);
     for (const {color,values,label} of data) {
       ctx.strokeStyle = ctx.fillStyle = color;
       ctx.lineWidth = 2;
@@ -80,7 +90,7 @@ export function chart(parent, lines, start, end, points, metric) {
         if (v == null) return;
         if (values[i-1] == null) ctx.moveTo(x(i),y(v));
         else ctx.lineTo(x(i),y(v));
-        if (i === cursor-start || (values[i-1] == null && values[i+1] == null)) {
+        if (i === values.length-1 || i === cursor-start || (values[i-1] == null && values[i+1] == null)) {
           ctx.fillRect(x(i)-3,y(v)-3,6,6);
         }
       });
@@ -88,12 +98,22 @@ export function chart(parent, lines, start, end, points, metric) {
     }
     ctx.fillStyle = '#52615499';
     ctx.fillRect(x(cursor-start),top,1,bottom-top);
+    for(let day=start+1;day<=end;day++) {
+      const delta=day>start?change(points?.get(day)?.sale,points?.get(day-1)?.sale):null;
+      if(Math.abs(delta)>=10) {
+        ctx.fillStyle=delta>0?'#984100':'#ab2626';
+        ctx.textAlign='center';
+        ctx.fillText(delta>0?'▲':'▼',x(day-start),bottom-3);
+      }
+    }
+    for(const [day] of days) eventLine(ctx,x(day-start),top,bottom,day>=end-6);
     const point = points?.get(cursor);
     const details = data.map(l => l.label + ' ' + format(l.values[cursor-start]));
     if (point) details.push('최저 ' + gold(point.low),'최고 ' + gold(point.high),
       '마지막 ' + gold(point.last),'등록 수량 ' + point.listed,'수수료 ' + gold(point.fee));
     info.textContent = dayLabel(cursor) + ' · ' + (data.some(l => l.label !== '손익분기점' &&
       l.values[cursor-start] != null) ? details.join(' · ') : '수집 기록 없음');
+    for(const e of days.get(cursor)??[]) info.prepend(badge(eventText(e),'news',2));
   }
   function select(day) {
     cursor = Math.max(start,Math.min(end,day));
@@ -185,11 +205,88 @@ function comparison(parent,rows) {
 }
 
 let dispose;
+function eventText(e) {
+  const lot=e.kind==='제작'?'원가 '+gold(e.cost)+' · 예상 '+gold(e.profit):
+    e.kind==='매수'?'매입가 '+gold(e.cost):'실수령 '+gold(e.net)+' · 실현 '+gold(e.net-e.cost);
+  return e.kind+' · '+e.name+' · '+stamp(e.at)+' · '+lot;
+}
+
+export function ledger(parent,row,all,rerender) {
+  const events=all.filter(e=>e.id===row.id).sort((a,b)=>b.at-a.at);
+  const lots=events.filter(e=>e.kind!=='매도' && Number.isFinite(e.cost) && !events.some(s=>s.lot===e.at));
+  const box=el('details'), form=el('form',null,'signal-row');
+  box.append(el('summary','내 거래 기록 · '+events.length+'건 · 이 기기에만 저장'));
+  const kind=el('select'), input=el('input'), when=el('input');
+  kind.append(new Option('매수 · 총비용','buy'),new Option('매도 · 수수료 차감 후','sell'));
+  for(const e of lots) kind.append(new Option(e.kind+' '+stamp(e.at)+' · '+gold(e.cost),String(e.at)));
+  input.type='number';input.step='0.0001';input.min='0';input.required=true;
+  const cost=input.cloneNode();cost.disabled=true;
+  when.type='datetime-local';when.required=true;
+  const now=new Date(Date.now()+9*3600000).toISOString().slice(0,16);
+  when.value=now;when.min='2004-01-01T00:00';
+  for(const [title,node] of [['거래 또는 매도할 기록',kind],['거래 시각 (KST)',when],['금액 (골드)',input],['매도 원가 (골드)',cost]]) {
+    const label=el('label',title);label.append(node);form.append(label);
+  }
+  kind.onchange=()=>{
+    cost.disabled=kind.value!=='sell';
+    cost.value=lots.find(e=>String(e.at)===kind.value)?.cost/10000 || '';
+  };
+  form.append(el('button','거래 저장'));
+  form.onsubmit=ev=>{
+    ev.preventDefault();
+    const lot=lots.find(e=>String(e.at)===kind.value);
+    const at=Date.parse(when.value+'+09:00');
+    const amount=Math.round(input.valueAsNumber*10000);
+    const basis=lot?.cost??Math.round(cost.valueAsNumber*10000);
+    const buy=kind.value==='buy';
+    if(!Number.isSafeInteger(amount)||(!buy&&!Number.isSafeInteger(basis))||at>Date.now()||
+       !Number.isFinite(at)||(lot && Math.floor(lot.at/60000)>Math.floor(at/60000))) return alert('시각과 금액을 확인하세요.');
+    const e={at,id:row.id,name:row.name,kind:buy?'매수':'매도',cost:buy?amount:basis};
+    if(!buy) Object.assign(e,{net:amount,lot:lot?.at});
+    if(editActivity(rows=>{
+      if(rows.some(x=>x.id===row.id && (x.at===at && x.kind===e.kind || lot && x.lot===lot.at))) {
+        alert('이미 연결된 거래이거나 같은 시각에 같은 유형의 기록이 있습니다.');return false;
+      }
+      rows.push(e);
+    })) rerender();
+  };
+  box.append(el('small','제작 또는 매수 한 건 전체를 매도한 경우 해당 기록을 선택하세요. 원가가 없으면 직접 입력하세요.'),form);
+  const sales=events.filter(e=>e.kind==='매도');
+  const realized=sales.reduce((sum,e)=>sum+e.net-e.cost,0);
+  const top=el('div',null,'signal-row');
+  if('profit' in row) top.append(badge('제작 예상 '+gold(row.profit),money(row.profit)));
+  top.append(badge('누적 실현 '+(sales.length?gold(realized):'매도 기록 없음'),money(realized)));
+  if(events.length) top.append(badge(eventText(events[0]),'news',Date.now()-events[0].at<7*864e5?2:4));
+  for(const e of events) {
+    const line=el('div',null,'signal-row');
+    line.append(badge(eventText(e),e.kind==='매도'?money(e.net-e.cost):'news',e===events[0]?2:4));
+    if(e.until) line.append(el('small','대기 종료 '+stamp(e.until)+(e.observedAt?' · 시세 기준 '+stamp(e.observedAt):'')));
+    if(e.kind==='매도'||(lots.includes(e)&&(e.kind==='매수'||e.until<=Date.now()))) {
+      const remove=el('button','기록 삭제');
+      remove.onclick=()=>{
+        if(confirm('선택한 거래 기록을 삭제할까요?') && editActivity(rows=>{
+          if(e.kind!=='매도' && rows.some(x=>x.id===e.id && x.lot===e.at)) {
+            alert('연결된 매도 기록을 먼저 확인하세요.');return false;
+          }
+          const i=rows.findIndex(x=>x.id===e.id && x.at===e.at && x.kind===e.kind);
+          if(i>=0) rows.splice(i,1);
+        })) rerender();
+      };
+      line.append(remove);
+    }
+    box.append(line);
+  }
+  if(events.length||'profit' in row) parent.append(top);
+  parent.append(box);
+}
+let refreshActivity,watchHandler;
+if(typeof window!=='undefined') window.addEventListener('hina-activity',()=>refreshActivity?.());
 export function renderTrends(market) {
   const parent = document.getElementById('wow-trends');
   const rows = market.cooldown.rows;
   const series = timeline(market);
-  const end = kstDay(market.observedAt);
+  const observedDay = kstDay(market.observedAt);
+  refreshActivity=render;
   function render() {
     dispose?.();
     parent.replaceChildren();
@@ -217,12 +314,31 @@ export function renderTrends(market) {
     tabs('분석 모드','mode',modes.map((name,i) => [i,name]));
     if (state.mode !== 3) tabs('제작 아이템','id',rows.map(r => [r.id,r.name]));
     tabs('조회 기간','period',[7,14,30,90,0].map(n => [n,n ? n+'일' : '전체']));
+    const alerts=el('div',null,'signal-row');
+    const refreshAlerts=()=>{
+      alerts.replaceChildren();
+      for(const item of rows) {
+        const delta=change(item.sale,series.get(item.id).get(observedDay-1)?.sale);
+        if(watched(item.id) && Math.abs(delta)>=10)
+          alerts.append(badge('관심 · '+item.name+' '+percent(delta),delta>0?'action':'risk',1));
+      }
+      alerts.hidden=!alerts.childElementCount;
+    };
+    refreshAlerts();
+    if(watchHandler) window.removeEventListener('hina-watch',watchHandler);
+    window.addEventListener('hina-watch',watchHandler=render);
+    parent.append(alerts);
     const points = series.get(row.id);
     const sources = state.mode === 3 ? [...series.values()] : [points];
-    const start = state.period ? end-state.period+1 : Math.min(end,...sources.flatMap(s => [...s.keys()]));
+    let events=[];
+    try {events=activity().filter(e=>state.mode===3||e.id===row.id);}
+    catch {parent.append(badge('기기 활동 기록 확인 실패','risk',0));}
+    const eventDays=events.map(e=>kstDay(new Date(e.at).toISOString()));
+    const end=Math.max(observedDay,...eventDays);
+    const start = state.period ? end-state.period+1 : Math.min(end,...eventDays,...sources.flatMap(s => [...s.keys()]));
     if (state.mode !== 3) {
       const observed = [...points].filter(([d,p])=>d>=start && d<=end && p.sale!=null).length;
-      const pending = [7,30].filter(n=>average(points,end,'sale',n)==null);
+      const pending = [7,30].filter(n=>average(points,observedDay,'sale',n)==null);
       parent.append(el('p','선택 기간 시세 '+observed+'일 수집'+
         (state.mode===0 && pending.length ? ' · '+pending.join('일·')+'일 이동평균은 연속 관측 후 표시' : ''),'muted'));
     }
@@ -234,7 +350,27 @@ export function renderTrends(market) {
       [['하루 순이익',current('daily')]],
       rows.map(r => [r.name,day => series.get(r.id).get(day)?.daily])
     ][state.mode];
-    dispose = chart(parent,lines,start,end,state.mode === 3 ? null : points);
+    if(state.mode===0 && market.cooldown.feeBps>=0 && market.cooldown.feeBps<10000) {
+      lines.push(['손익분기점',day=>{
+        const cost=points.get(day)?.cost;
+        return cost==null?null:Math.ceil(cost*10000/(10000-market.cooldown.feeBps)/(row.quantity||1));
+      }]);
+    }
+    if(state.mode!==3) {
+      const delta=change(row.sale,points.get(observedDay-1)?.sale);
+      const recap=el('div',null,'signal-row');
+      recap.append(badge('최근 등록가 '+gold(row.sale)),badge('7일 평균 '+gold(average(points,observedDay,'sale',7)),'neutral',4));
+      if(!watched(row.id) && Math.abs(delta)>=10) recap.append(badge((delta>0?'급등 ':'급락 ')+percent(delta),delta>0?'action':'risk',1));
+      recap.append(watchControl(row.id));
+      if(state.mode===0) recap.append(el('small','손익분기점은 현재 수수료 '+market.cooldown.feeBps/100+'% 기준'));
+      parent.append(recap);
+    }
+    dispose = chart(parent,lines,start,end,state.mode === 3 ? null : points,null,events);
+    if(state.mode!==3) {
+      if([...points].some(([d,p])=>d>start && d<=end && Math.abs(change(p.sale,points.get(d-1)?.sale))>=10))
+        parent.append(el('small','▲ 급등 · ▼ 급락 · 전일 중앙값 대비 10% 이상'));
+      ledger(parent,row,events,()=>{});
+    }
     if (state.mode === 3) return comparison(parent,rows);
     const stats = el('div',null,'cd-stats');
     function metric(label,text,value) {
@@ -244,10 +380,10 @@ export function renderTrends(market) {
     }
     metric('현재 시세',gold(row.sale));
     for (const days of [1,7,30]) {
-      const diff = change(row.sale,points.get(end-days)?.sale);
+      const diff = change(row.sale,points.get(observedDay-days)?.sale);
       metric(days+'일 대비',percent(diff),diff);
     }
-    const recent = [...points].filter(([day,p]) => day > end-30 && day <= end && p.low != null);
+    const recent = [...points].filter(([day,p]) => day > observedDay-30 && day <= observedDay && p.low != null);
     metric('30일 최고',recent.length ? gold(Math.max(...recent.map(([,p]) => p.high))) : '—');
     metric('30일 최저',recent.length ? gold(Math.min(...recent.map(([,p]) => p.low))) : '—');
     metric('현재 원가',gold(row.cost));
@@ -256,7 +392,7 @@ export function renderTrends(market) {
     metric('하루 환산',gold(row.daily),row.daily);
     metric('30일 예상',gold(row.monthly),row.monthly);
     metric('판매 수수료',gold(row.fee));
-    const opinion = analyze(series,row,end);
+    const opinion = analyze(series,row,observedDay);
     parent.append(stats,el('h4','히나 · '+opinion.status),el('p',opinion.comment));
     parent.append(el('p',opinion.forecast ?
       '향후 7일 추정 범위 · '+opinion.forecast.map(gold).join(' ~ ')+' (이동평균과 최근 변동 기반 가정, 실측 아님)' :

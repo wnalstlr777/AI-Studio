@@ -33,8 +33,10 @@ test('profession panel, filters, recommendations and retained snapshot',async({p
   await panel.locator('#profit-list summary').click();
   await expect(panel).toContainText('착용 요구 5');
   await panel.getByText('마법부여 재료 시세 · 최근 30회').click();
-  await panel.locator('#profit-prices summary').click();
+  await panel.locator('#profit-prices > details > summary').click();
   await expect(panel.locator('svg polyline')).toHaveCount(1);
+  await panel.locator("#profit-prices").getByText("관심 등록").click();
+  await expect(panel.locator("#profit-prices")).toContainText("관심 · 급등");
   expect(await panel.evaluate(p=>p.scrollWidth<=p.clientWidth+1)).toBe(true);
   await panel.screenshot({path:info.outputPath('profit.png')});
   await page.clock.install();

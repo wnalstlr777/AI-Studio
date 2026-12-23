@@ -1,3 +1,5 @@
+import {ledger} from './cooldown-chart.js';
+import {activity,badge,watchControl,watched} from './priority.js';
 import { analyze } from './profit.js';
 
 const byId = id => document.getElementById('profit-'+id);
@@ -32,6 +34,8 @@ function materialPrices(data, gold) {
   const container = byId('prices');
   container.replaceChildren();
   const changes = [];
+  let events=[];
+  try {events=activity();} catch {container.append(badge('기기 기록 확인 실패','risk',0));}
   for (const [id,name] of Object.entries(data.materials)) {
     const book = data.books[id];
     const price = book?.tiers[0][0];
@@ -42,7 +46,11 @@ function materialPrices(data, gold) {
     const title = el('summary',name+' #'+id);
     title.append(el('small',book ? '최저 '+gold(price)+' · 평균 '+gold(book.mean)+' · 등록 '+book.listed+'개' +
       (delta == null ? '' : ' · 직전 대비 '+(delta>0?'+':'')+gold(delta)) : '등록가 없음',tone(delta)));
-    line.append(title);
+    const log=events.filter(e=>e.id===Number(id));
+    const controls=el('div',null,'signal-row');
+    controls.append(watchControl(id));
+    if(previous && Math.abs(delta/previous)>=.1) title.append(badge((watched(id)?'관심 · ':'')+(delta>0?'급등 ':'급락 ')+percent(100*delta/previous),delta>0?'action':'risk',watched(id)?1:3));
+    line.append(title,controls);
     const history = el('ol');
     const values = data.history.map(p=>p.prices[id]).filter(Boolean);
     if (values.length > 1) {
@@ -56,15 +64,41 @@ function materialPrices(data, gold) {
         if (segment) {
           const line = document.createElementNS(svg.namespaceURI,'polyline');
           line.setAttribute('points',segment+' '+point);
-          line.setAttribute('stroke','#287553');
+          line.setAttribute('stroke','#617786');
           line.setAttribute('stroke-width','2');
           svg.append(line);
         }
+        if(i===data.history.length-1 || !segment) {
+          const dot=document.createElementNS(svg.namespaceURI,'circle');
+          const [x,y]=point.split(',');
+          dot.setAttribute('cx',x);dot.setAttribute('cy',y);dot.setAttribute('r',i===data.history.length-1?'4':'2');
+          dot.setAttribute('fill','#24533b');svg.append(dot);
+        }
         segment = point;
       });
+      const times=data.history.map(p=>Date.parse(p.at));
+      for(const e of log) {
+        const i=times.findIndex(t=>t>=e.at);
+        if(i<0||e.at<times[0]) continue;
+        const pos=i===0?0:i-1+(e.at-times[i-1])/(times[i]-times[i-1]);
+        const x=5+290*pos/(times.length-1);
+        const path=document.createElementNS(svg.namespaceURI,'path');
+        path.setAttribute('d','M'+x+' 4v72');path.setAttribute('stroke','#155aaa');path.setAttribute('stroke-width','2');path.setAttribute('stroke-dasharray','4 3');
+        svg.append(path);
+        const marker=document.createElementNS(svg.namespaceURI,'circle');
+        marker.setAttribute('cx',x);marker.setAttribute('cy','5');marker.setAttribute('r','4');marker.setAttribute('fill','#155aaa');
+        svg.append(marker);
+      }
       line.append(svg);
     }
     for (const p of data.history.slice().reverse()) history.append(el('li',time(p.at)+' · '+gold(p.prices[id])));
+    line.dataset.material=id;
+    const redraw=()=>{
+      materialPrices(data,gold);
+      container.querySelector('[data-material="'+id+'"]').open=true;
+    };
+    controls.addEventListener('click',redraw);
+    ledger(line,{id:Number(id),name},log,redraw);
     line.append(history);
     container.append(line);
   }

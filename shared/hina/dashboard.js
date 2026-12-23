@@ -28,7 +28,8 @@ const poller=new QAPoller({storage:localStorage,
  },
  onResult(runs){
   const wasReady=ledger.ready,fresh=ledger.accept(runs);save();const current=snapshot(runs);
-  const description=current.run?`Sea QA: ${current.state} · ${current.run.conclusion||current.run.status}`:'아직 Sea QA 실행 기록이 없습니다.';
+  const qaLabel={ALERT:'검수 실패',WORK:'검수 중',SUCCESS:'검수 완료',IDLE:'결과 확인 필요'};
+  const description=current.run?`Sea QA: ${qaLabel[current.state]||'확인 필요'}`:'아직 Sea QA 실행 기록이 없습니다.';
   $('#run-result').textContent=description;if(current.run){const a=document.createElement('a');a.href=runUrl(current.run);a.target='_blank';a.rel='noopener';a.textContent=' 상세 보기 ↗';$('#run-result').append(a);}
   $('#hina-status').textContent=description+' · 실제 에이전트 상태 미연결';
   if(!preview){

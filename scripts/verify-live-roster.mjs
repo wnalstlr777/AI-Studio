@@ -65,6 +65,17 @@ try {
     console.log('::notice title=Published roster::'+width+'px · '+await board.locator('.wow-slot').count()+
       ' slots · '+await board.locator('.wow-emblem[data-src]').count()+' KR sources · '+
       await board.locator('.wow-emblem canvas').count()+' images decoded in viewport · hover OK');
+    await page.locator('#wow-cooldowns > summary').click();
+    await page.locator('#wow-trends .signal-row').first().waitFor();
+    await page.locator('#house > summary').click();
+    await page.locator('#house [data-view="mine"]').waitFor();
+    await page.locator('#house [data-notices] > *').first().waitFor();
+    for (const selector of ['#house','#wow-trends','#roster .recipe-grid']) {
+      const panel=page.locator(selector);
+      await panel.waitFor();
+      assert.ok(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),selector+' overflow');
+    }
+    console.log('::notice title=Priority UX::'+width+'px · installed HOUSE, crafting and market aligned');
     await page.close();
   }
 } catch(error) {

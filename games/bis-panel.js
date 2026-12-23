@@ -245,6 +245,7 @@ export function equipmentBoard(p,market,stats) {
         '획득처 · '+acquisition(target.source),'현재 장비 · '+(i?itemName(i.item,i.name):'미확인'),diff.length?'교체 효과 · '+diff.join(' · '):'수치 비교 보류',
         ...(opt?.sets??[]),special[r.final],'대안 · '+r.options.filter(o=>o.id!==r.final).map(o=>itemName(o.id)).join(' · ')],null,'BiS');
       goal.classList.add('wow-goal');
+      if(r.done || r.best?.id===r.final) goal.dataset.tone=r.done?'good':'action';
       goal.lastChild.textContent=status==='교체 후보'?'후보':status;
       cell.append(goal);
     }

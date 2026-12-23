@@ -83,3 +83,26 @@ test('scheduled failure retains the most recent chart and time', async ({page}) 
   await expect(status).toContainText('갱신 실패 · '+first);
   await expect(page.locator('#wow-trends canvas')).toBeVisible();
 });
+
+test('manual trades stay distinct from estimates and appear on chart',async({page},info)=>{
+  await page.route('**/games/wow-daily.json',r=>r.fulfill({json:fixture()}));
+  await page.goto('/#wow-cooldowns');
+  const panel=page.locator('#wow-trends');
+  await panel.getByRole('button',{name:'달빛 옷감',exact:true}).click();
+  const record=async(kind,price)=>{
+    await panel.getByText(/내 거래 기록/).click();
+    const form=panel.locator('form');
+    await form.locator('select').selectOption({index:kind});
+    await form.getByLabel('금액 (골드)').fill(price);
+    await form.getByText('거래 저장').click();
+  };
+  await record(0,'3');
+  await record(2,'2');
+  await expect(panel).toContainText('누적 실현 -1골드');
+  await expect(panel.locator('output')).toContainText('매도');
+  await expect(panel.locator('.cd-legend')).toContainText('내 활동');
+  await panel.screenshot({path:info.outputPath('events.png')});
+  await page.reload();
+  await panel.getByRole('button',{name:'달빛 옷감',exact:true}).click();
+  await expect(panel).toContainText('누적 실현 -1골드');
+});

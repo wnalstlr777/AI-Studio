@@ -50,6 +50,8 @@ test('roster, history, private alts, crafting and lock',async({page,baseURL},inf
     await box.getByLabel('성장 지표').selectOption('레벨');
     await box.getByRole('button',{name:'방금 제작'}).first().click();
     await expect(box).toContainText('다음 제작');
+    await expect(box).toContainText('당시 원가');
+    await box.locator('.recipe-grid').screenshot({path:info.outputPath('craft.png')});
     await box.getByRole('button',{name:'기록 취소'}).first().click();
     await expect(box.getByText(/다음 제작/)).toHaveCount(0);
     await expect(box.locator('.wow-board')).toBeVisible();

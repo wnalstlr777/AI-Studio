@@ -1,3 +1,4 @@
+import {mark,badge,money,logCraft,activity,stamp} from './priority.js';
 import {ko} from './wow-ko.js';
 import {icon,tile,describe,dismiss} from './item-detail.js';
 import {supportsProtection} from './bis-analysis.js';
@@ -331,6 +332,7 @@ async function command(data) {
     status.textContent='';
     controls();
     render();
+    return result;
   } catch {
     if (api===active && account?.worker && account.oauth?.state==='syncing') {
       account.oauth.state='paused';
@@ -420,15 +422,27 @@ function growthChart(profile) {
   draw();
 }
 
-function recordCraft(group,undo) {
-  if (account) return command({action:'craft',name:selected,group,undo});
-  if (undo) delete crafts[group]; else crafts[group]=Date.now();
-  try {localStorage.setItem('forever-crafts',JSON.stringify(crafts));}
-  catch {status.textContent='이 기기에 저장할 수 없습니다.';}
+async function recordCraft(row,undo) {
+  const {group}=row, name=selected, observed=market?.observedAt;
+  const previous=row.until-row.hours*3600000;
+  if (account) {
+    const result=await command({action:'craft',name,group,undo});
+    const saved=result?.profiles?.find(p=>p.name===name);
+    if (!saved || (undo ? saved.crafts?.[group]!=null : !saved.crafts?.[group])) return;
+    logCraft(row,undo?previous:saved.crafts[group],undo,observed);
+  } else {
+    const next={...crafts};
+    if (undo) delete next[group]; else next[group]=Date.now();
+    try {localStorage.setItem('forever-crafts',JSON.stringify(next));}
+    catch {status.textContent='이 기기에 저장할 수 없습니다.';return;}
+    crafts=next;
+    logCraft(row,undo?previous:next[group],undo,observed);
+  }
   render();
 }
 
 function render() {
+  root.querySelector(':scope > summary .summary-note .signal')?.remove();
   dismiss();
   dispose?.();
   const opened=new Map([...view.querySelectorAll(':scope > details')].map(d=>[d.firstChild.textContent,d.open]));
@@ -520,8 +534,16 @@ function render() {
   const grid=el('div',null,'recipe-grid');
   plan.append(grid);
   if (!rows.length) plan.append(el('p','경매장 시세 수집 대기'));
+  let history=[];
+  try {history=activity();} catch {plan.append(badge('기기 기록 확인 실패','risk',0));}
   for (const r of rows) {
     const item=el('article');
+    const event=history.find(e=>e.kind==='제작' && e.id===r.id && e.at===r.until-r.hours*3600000);
+    const stale=profile.failedAt||market?.cooldown?.delayed||Math.abs(Date.now()-Date.parse(p.at))>36*3600000;
+    const available=r.ready && !r.waiting && (!stale || Boolean(r.until));
+    if(available) mark(item,'action',1);
+    else if(event && r.waiting) mark(item,'news',2);
+    if(r.waiting) item.dataset.until=r.until;
     const control=tile(r.name,['#'+r.id,r.skill+' '+(r.rankNow??'—')+' / '+r.rank,r.status,
       ...(r.materials??[]).map(m=>ko(m.name)+' × '+m.quantity+' · '+gold(m.total)),
       '등록가 '+gold(r.sale)+' × '+(r.quantity??1)+' · 원가 '+gold(r.cost)+' · 수수료 '+gold(r.fee),
@@ -531,9 +553,21 @@ function render() {
     control.lastChild.textContent='';
     control.lastChild.append(el('strong',r.name+' · '+r.status),el('small','순이익 '+gold(r.profit)+' · 하루 '+gold(r.daily)));
     const undo=Boolean(r.until && r.waiting);
-    item.append(control,bar(el('span',r.until?(undo?'다음 제작 ':'기록상 대기 종료 ')+date(r.until):r.hours+'시간 · 수동 기록 없음'),
-      button(undo?'기록 취소':'방금 제작',()=>recordCraft(r.group,undo))));
+    const state=available?(r.until?'기록상 제작 가능':'제작 조건 충족 · 시간 확인'):
+      r.waiting?(r.group==='transmute-310'?'공유 쿨타임 대기':'제작 대기'):stale?'최근 정보 확인 필요':r.rankNow<r.rank && r.rankNow!=null?'숙련 부족':'조건 확인 필요';
+    item.append(control,badge(state,available?'action':'neutral',available?1:3));
+    if(stale && available) item.append(badge('최근 정보 확인 필요','neutral',4));
+    if(event) item.append(badge('직접 기록 · '+stamp(event.at),'news',2),
+      badge('당시 원가 '+gold(event.cost)+' · 예상 '+gold(event.profit),money(event.profit)));
+    item.append(bar(el('span',r.until?(undo?'다음 제작 ':'기록상 대기 종료 ')+date(r.until):r.hours+'시간 · 수동 기록 없음'),
+      button(undo?'기록 취소':'방금 제작',()=>recordCraft(r,undo))));
     grid.append(item);
+  }
+  const readyCount=grid.querySelectorAll('article[data-priority="1"]').length;
+  const note=root.querySelector(':scope > summary .summary-note');
+  if(note) {
+    note.textContent='BiS 파밍 · 성장 기록 · 제작 수익';
+    if(readyCount) note.append(' ',badge('제작 검토 '+readyCount+'종','action',1));
   }
   const rosterCount=account?.summaries?.length||data.length;
   plan.append(el('p','계정 예상 · '+covered.length+'/'+rosterCount+'명 · 하루 '+total('daily')+' · 30일 '+total('monthly'),'cd-total'),
@@ -572,3 +606,7 @@ controls();
 root.addEventListener('toggle',()=>reload());
 if (root.open) reload();
 setInterval(()=>{if (!document.hidden && root.open && !access.contains(document.activeElement)) reload();},15*60000);
+
+setInterval(()=>{
+  if(root.open && !document.hidden && [...view.querySelectorAll('[data-until]')].some(n=>+n.dataset.until<=Date.now())) render();
+},30000);

@@ -1,3 +1,4 @@
+import {badge} from './priority.js';
 import {ko} from './wow-ko.js';
 import {icon,describe} from './item-detail.js';
 import { characterMarket } from './character-panel.js';
@@ -70,6 +71,10 @@ function showCooldowns(market, previous) {
   renderTrends(market);
   const winners = cooldownWinners(data.rows);
   const best = data.rows.find(row => winners.get(row.group) === row);
+  const note=document.querySelector('#wow-cooldowns > summary .summary-note');
+  note.textContent='제작비 · 예상 순이익 · 하루 환산';
+  if(previous || data.delayed) note.append(' ',badge('이전 시세 · 갱신 확인','action',1));
+  else if(best) note.append(' ',badge(best.name+' · 하루 예상 '+gold(best.daily),'good'));
   cooldownStatus.textContent = (previous || data.delayed ? '갱신 지연 · 마지막 정상 시세 · ' : '') +
     `${date.format(new Date(market.observedAt))} KST · 한국 호드 #${market.houseId} · 수수료 ${data.feeBps / 100}%` +
     (best ? ` · 히나 추천 ${best.name}, 하루 약 ${gold(best.daily)}` : ' · 양의 하루 환산 수익을 확인한 제작이 없어요.');
@@ -175,6 +180,8 @@ async function showMarket() {
   } catch {
     characterMarket(null,true);
     updateProfit(null,true);
+    const note=document.querySelector('#wow-cooldowns > summary .summary-note');
+    if(note) note.replaceChildren(badge('시세 갱신 실패','risk',0));
     status.textContent = '경매장 시세를 불러오지 못했어요.';
     if (cooldownStatus) cooldownStatus.textContent = lastCooldownStatus
       ? '갱신 실패 · ' + lastCooldownStatus : '쿨타임 제작 시세를 불러오지 못했어요.';

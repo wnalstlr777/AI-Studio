@@ -59,3 +59,19 @@ test('LH uses the actual resHeader flag and application schedule fields', () => 
     { SBSC_ACP_ST_DT: '2026.12.02', SBSC_ACP_CLSG_DT: '2026.12.03' },
   ] }]), { start: '2026-12-02', end: '2026-12-03' });
 });
+
+import {decision} from './data.js';
+test('deadline, manual criteria, missing capital, changed eligibility and closed notices',()=>{
+  const row={start:'2026-05-01',end:'2026-05-08',updatedAt:'a',units:[{price:700000000}]};
+  const prefs={cash:300000000,loan:350000000};
+  const record={checks:Array(5).fill('yes'),version:'a'};
+  assert.equal(decision(row,row.end).equity,null);
+  assert.equal(decision(row,row.end).eligible,false);
+  assert.equal(decision(row,row.end,record,prefs).affordable,false);
+  assert.equal(decision(row,row.end,record).eligible,true);
+  assert.equal(decision({...row,updatedAt:'b'},row.end,record).eligible,false);
+  assert.equal(decision(row,row.end,{...record,applied:row.end}).actionable,false);
+  assert.equal(decision(row,'2026-05-09').closed,true);
+  assert.equal(decision(row,row.end).soon,true);
+  assert.equal(decision(row,row.end,{...record,checks:['no']}).actionable,false);
+});

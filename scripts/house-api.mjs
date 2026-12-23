@@ -96,6 +96,7 @@ export function applyNotice(row, source, regions=[]) {
     kind: source === 'random' ? str(row.HOUSE_SECD_NM) || '무순위·잔여세대' : '아파트 분양',
     rental: false, canceled: /취소/.test(str(row.PBLANC_STTUS_NM)) || /^(?:\[|\()?\s*공고\s*취소/.test(name),
     published: date(row.RCRIT_PBLANC_DE), winner: date(row.PRZWNER_PRESNATN_DE),
+    ...(date(row.CNTRCT_CNCLS_BGNDE)?{contract:[date(row.CNTRCT_CNCLS_BGNDE),date(row.CNTRCT_CNCLS_ENDDE)].filter(Boolean).join(" ~ ")}:{}),
     moveIn: /^\d{6}$/.test(str(row.MVN_PREARNGE_YM)) ? str(row.MVN_PREARNGE_YM) : null,
     url: officialLink(row.PBLANC_URL, 'applyhome.co.kr'), units: [] };
 }

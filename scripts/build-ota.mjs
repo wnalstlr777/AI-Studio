@@ -42,6 +42,7 @@ if (page.includes('./house/panel.js')) {
   paths.push('house/panel.js', 'house/panel.css', 'house/data.js');
 }
 if (paths.includes('games/bis-panel.js') && (await readSource('games/bis-panel.js','utf8')).includes('./wow-ko.js')) paths.push('games/wow-ko.js');
+if (page.includes("games/priority.js")) paths.push("games/priority.js");
 const contents = new Map();
 for (const path of paths) contents.set(path, await readSource(path));
 const files = [...contents].map(([path, bytes]) => ({ path, bytes: bytes.length, sha256: digest(bytes) }));

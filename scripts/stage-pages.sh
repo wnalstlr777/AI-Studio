@@ -18,7 +18,7 @@ character_paths=(games/character-analysis.js games/character-panel.js)
 trend_paths=(games/cooldown-trends.js games/cooldown-chart.js)
 house_paths=(house/data.js house/panel.js house/panel.css)
 mkdir -p "$destination"
-git archive HEAD -- games/wow-ko.js games/item-detail.js "${web_paths[@]}" "${trend_paths[@]}" "${character_paths[@]}" "${bis_paths[@]}" "${house_paths[@]}" docs/hina-gifs mind/survival-summary.json games/wow-daily.json house/house.json |
+git archive HEAD -- games/priority.js games/wow-ko.js games/item-detail.js "${web_paths[@]}" "${trend_paths[@]}" "${character_paths[@]}" "${bis_paths[@]}" "${house_paths[@]}" docs/hina-gifs mind/survival-summary.json games/wow-daily.json house/house.json |
   tar -x -C "$destination"
 if [[ -n "$(find "$destination" -type l -print -quit)" ]]; then
   printf 'Pages staging cannot contain symbolic links\n' >&2
@@ -35,6 +35,7 @@ if [[ -n "${HINA_OTA_DEV_REF:-}" ]]; then
   git check-ref-format "$ref"
   preview=$(mktemp -d)
   trap 'rm -rf -- "$preview"' EXIT
+  if git cat-file -e "$ref:games/priority.js"; then web_paths+=(games/priority.js); fi
   if git cat-file -e "$ref:games/wow-ko.js"; then web_paths+=(games/wow-ko.js); fi
   if git cat-file -e "$ref:games/item-detail.js"; then web_paths+=(games/item-detail.js); fi
   if git cat-file -e "$ref:games/bis-panel.js"; then web_paths+=("${bis_paths[@]}"); fi
