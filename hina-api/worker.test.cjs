@@ -3,8 +3,8 @@ const assert=require('node:assert/strict');
 const test=require('node:test');
 const origin='https://hina-api.wnalstlr777.workers.dev';
 const redirect=origin+'/oauth/battle-net/callback';
-const name='테스트';
-const profile='/profile/wow/character/'+name;
+const forename='테스트', surname='계정', name=forename+' '+surname;
+const profile='/profile/wow/character/'+forename+'-'+surname;
 const self=path=>({_links:{self:{href:'https://kr.api.blizzard.com'+encodeURI(path)+'?namespace=profile-forever-kr'}}});
 test('private login, verified roster, KST history, replay and logout',async t=>{
   let missing=false,requests=0;
@@ -17,7 +17,7 @@ test('private login, verified roster, KST history, replay and logout',async t=>{
       assert.equal(req.headers.get('authorization'),'Bearer test-bearer');
       assert.equal(url.searchParams.get('namespace'),'profile-forever-kr');
       const path=decodeURI(url.pathname);
-      if (path==='/profile/user/wow') return Response.json({...self(path),id:55,wow_accounts:[{id:5,characters:[{name,id:12}]}]});
+      if (path==='/profile/user/wow') return Response.json({...self(path),id:55,wow_accounts:[{id:5,characters:[{name:forename,surname,id:12}]}]});
       if (missing) {requests++;return new Response(null,{status:404});}
       if (path===profile) return Response.json({...self(path),id:12,level:60,race:{name:'인간'},character_class:{name:'성기사'}});
       return Response.json({character:{id:12},health:1500});

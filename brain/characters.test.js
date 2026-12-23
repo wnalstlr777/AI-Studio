@@ -134,3 +134,26 @@ test('wrong namespace, empty, denied and expired accounts cannot register charac
   await assert.rejects(collectProfile('테스트',async()=>Response.json({id:9,level:60,character_class:{name:'사제'},
     _links:{self:{href:'https://kr.api.blizzard.com/profile/wow/character/테스트'}}}),new Date(),12),/profile/);
 });
+
+test('Forever roster resolves separate surnames and trusted full-name links without losing character identity',async()=>{
+  const {roster}=await import('../scripts/wow-authorization.mjs');
+  const {rosterName,rosterSlug}=await import('../scripts/wow-profile.mjs');
+  const href='https://kr.api.blizzard.com/profile/wow/character/'+encodeURIComponent('테스트-계정')+'?namespace=profile-forever-kr';
+  const entry={name:'테스트',surname:'계정',id:12,character:{href}};
+  assert.equal(rosterName(entry),'테스트 계정');
+  assert.equal(rosterName({...entry,name:'테스트 계정'}),'테스트 계정');
+  assert.equal(rosterName({...entry,surname:undefined}),'테스트 계정');
+  assert.equal(rosterName({...entry,surname:undefined,character:{href:href.replace('forever','classic')}}),'테스트');
+  assert.equal(rosterSlug(entry),encodeURIComponent('테스트-계정'));
+  assert.equal(rosterSlug({...entry,character:{href:href.replace('kr.api.blizzard.com','example.com')}}),undefined);
+  assert.equal(rosterSlug({...entry,surname:'다른이름'}),undefined);
+  const data=structuredClone(sample);
+  data.wow_accounts[0].characters=[entry,{name:'테스트',surname:'다른이름',id:13}];
+  assert.deepEqual([...roster(data)],[['테스트 계정',12],['테스트 다른이름',13]]);
+  const requests=[];
+  await assert.rejects(collectProfile(rosterName(entry),async path=>{
+    requests.push(decodeURIComponent(path));
+    return Response.json({id:99,level:60,character_class:{name:'사제'},_links:{self:{href}}});
+  },new Date(),entry.id,rosterSlug(entry)),/profile/);
+  assert.deepEqual(requests,['/profile/wow/character/테스트-계정']);
+});
