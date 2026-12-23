@@ -8,21 +8,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - run: npm install playwright --ignore-scripts --no-audit --no-fund
       - run: |
           node --input-type=module <<'JS'
-          import {chromium} from 'playwright';
-          const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome'});
-          const page=await browser.newPage();
-          const samples=new Set();
-          page.on('response',r=>{
-            const u=new URL(r.url());
-            if(r.request().resourceType()==='image' && /^https:$/.test(u.protocol) && /icon|wow|item/i.test(u.href))samples.add((u.host+u.pathname).replace(/[^a-z0-9_.\/-]/gi,'').slice(0,120));
-          });
-          try {
-            const r=await page.goto('https://wowf.io/',{waitUntil:'domcontentloaded',timeout:22000});
-            await page.waitForTimeout(4000);
-            console.log('::notice title=Public::'+r.status()+' '+[...samples].slice(-12).join(' '));
-          } catch(e){console.log('::notice title=Check::'+e.name+' '+e.message.slice(0,70));}
-          await browser.close();
+          const feed=async type=>(await fetch('https://wnalstlr777.github.io/AI-Studio/games/wow-'+type+'.json')).json();
+          const p=(await feed('profile')).days.at(-1);
+          const emit=(key,values)=>console.log('::notice title='+key+'::'+values.join('|').replace(/[\r\n%]/g,' ').slice(0,3000));
+          emit('skills',p.professions.map(s=>[s.id,s.name,s.tier,s.secondary,s.recipes?.length].join(',')));
+          emit('gear',p.equipment.map(i=>i.item+' '+i.name+' '+i.slot+' '+i.quality));
+          emit('English',[...new Set([...p.professions.flatMap(s=>s.recipes??[]),...p.equipment.flatMap(i=>i.enchants.map(e=>e.text)),...p.groups.flatMap(g=>g.specs.flatMap(s=>s.talents.map(t=>t.name)))].filter(v=>v && /[a-z]/i.test(v)))]);
+          emit('attributes',[...new Set(p.equipment.flatMap(i=>Object.keys(i.attributes)))]);
+          emit('other',Object.entries((await feed('bis')).items).map(([k,i])=>i.name?k+' '+i.name:'').filter(Boolean));
+          const market=await feed('daily');
+          emit('market',[...new Set(market.enchant?.candidates?.map(i=>i.name).filter(v=>v && /[a-z]/i.test(v)))]);
           JS
