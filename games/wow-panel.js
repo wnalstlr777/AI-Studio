@@ -1,3 +1,4 @@
+import {ko} from './wow-ko.js';
 import {icon,describe} from './item-detail.js';
 import { characterMarket } from './character-panel.js';
 import { renderTrends } from './cooldown-chart.js';
@@ -82,7 +83,7 @@ function showCooldowns(market, previous) {
     const title = node('span', '', 'wow-cooldown-name');
     title.append(icon(row.mediaUrl,row.name[0]));
     describe(summary,[row.name,'#'+row.id,'원가 '+gold(row.cost)+' · 수수료 '+gold(row.fee),
-      ...row.materials.map(m=>m.name+' × '+m.quantity),'하루 예상 '+gold(row.daily)]);
+      ...row.materials.map(m=>ko(m.name)+' × '+m.quantity),'하루 예상 '+gold(row.daily)]);
     const name = node('span', row.name);
     if (winners.get(row.group) === row) name.append(node('small',
       row.group === 'transmute-310' ? '공유 쿨타임 추천' : '제작 추천', 'wow-gain'));
@@ -102,7 +103,7 @@ function showCooldowns(market, previous) {
     detail.append(node('p', `등록 수량 ${row.listed.toLocaleString('ko-KR')}개 · 체결 거래량 미제공`, 'muted'));
     const ingredients = node('ul', '', 'wow-cooldown-ingredients');
     for (const material of row.materials) {
-      ingredients.append(node('li', `${material.name} ×${material.quantity} · 최저 개당 ${gold(material.unitPrice)} · 필요 수량 매입 ${gold(material.total)}`));
+      ingredients.append(node('li', `${ko(material.name)} ×${material.quantity} · 최저 개당 ${gold(material.unitPrice)} · 필요 수량 매입 ${gold(material.total)}`));
     }
     detail.append(ingredients);
     const history = node('ul', '', 'wow-cooldown-history');
@@ -159,11 +160,11 @@ async function showMarket() {
     status.textContent = `한국 호드 #${market.houseId}${selection} · 관측 ${date.format(new Date(market.observedAt))} KST` +
       (offline || stale ? ' · 이전 시세 · 구매 전 게임에서 재확인' : '');
     renderPicks('wow-farm', (market.farm ?? []).map(item => [
-      farmItems[item.id] + ' 모아 팔기', `개당 수령액 약 ${gold(item.net)} · 현재 최저 등록가 기준`,
+      ko(farmItems[item.id]) + ' 모아 팔기', `개당 수령액 약 ${gold(item.net)} · 현재 최저 등록가 기준`,
     ]), '시세가 확인된 파밍 재료가 없습니다.');
     renderPicks('wow-craft', (market.craft ?? []).map(item => [
       item.name, `1회 ${item.quantity}개 · 현재 판매가 ${gold(item.sale ?? Math.ceil(item.receipt / 0.95))} · 재료비 ${gold(item.cost)} · 예상 차익 +${gold(item.profit)}` +
-        (item.materials?.length ? ' · 재료 ' + item.materials.map(material => `${material.name} ×${material.quantity}`).join(', ') : '') +
+        (item.materials?.length ? ' · 재료 ' + item.materials.map(material => `${ko(material.name)} ×${material.quantity}`).join(', ') : '') +
         (item.cooldown ? ' · 변환 재사용 대기 확인' : ''),
     ]), market.recipesChecked
       ? '확인한 제작법에서 차익 후보가 없습니다.' : '현재 제작법을 검증할 수 없습니다.');

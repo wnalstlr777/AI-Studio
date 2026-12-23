@@ -41,6 +41,7 @@ if (page.includes('id="wow-trends"')) paths.push('games/cooldown-trends.js', 'ga
 if (page.includes('./house/panel.js')) {
   paths.push('house/panel.js', 'house/panel.css', 'house/data.js');
 }
+if (paths.includes('games/bis-panel.js') && (await readSource('games/bis-panel.js','utf8')).includes('./wow-ko.js')) paths.push('games/wow-ko.js');
 const contents = new Map();
 for (const path of paths) contents.set(path, await readSource(path));
 const files = [...contents].map(([path, bytes]) => ({ path, bytes: bytes.length, sha256: digest(bytes) }));

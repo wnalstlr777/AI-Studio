@@ -15,11 +15,13 @@ try {
     const profile=await (await page.request.get(new URL('games/wow-profile.json',url).href)).json();
     const p=profile.days.at(-1);
     assert.equal(p.name,'잠만 요');
+    const summaries=[{name:p.name,job:p.job,level:p.level},...['전사','사냥꾼','도적','사제','주술사','마법사','흑마법사','드루이드']
+      .map(job=>({name:'검수 '+job,job}))];
     const headers={'Access-Control-Allow-Origin':url.origin,'Access-Control-Allow-Credentials':'true',
       'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type'};
     await page.route('https://hina-api.wnalstlr777.workers.dev/**',r=>r.request().method()==='OPTIONS'?
       r.fulfill({status:204,headers}):r.fulfill({headers,json:{worker:true,main:p.name,
-        summaries:[{name:p.name,job:p.job,level:p.level}],profiles:[profile],oauth:{state:'linked',verified:1,total:1}}}));
+        summaries,profiles:[profile],oauth:{state:'partial',verified:1,total:summaries.length}}}));
     await page.goto(url.href,{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>navigator.serviceWorker.controller!==null,null,{timeout:60000});
     url.searchParams.set('installed',String(width));
@@ -27,7 +29,13 @@ try {
     if (!await page.locator('#wow-characters').evaluate(e=>e.open)) await page.locator('#wow-characters > summary').click();
     assert.ok(response.fromServiceWorker() && page.url().includes('/__hina_release/'));
     assert.ok(response.headers()['content-security-policy'].includes('https://render.worldofwarcraft.com'));
-    await page.getByText(/상세 1\/1명/).waitFor();
+    const chips=page.locator('.account-roster button');
+    for (let i=0;i<summaries.length;i++) {
+      await chips.nth(i).scrollIntoViewIfNeeded();
+      await chips.nth(i).locator('canvas').waitFor({timeout:10000});
+    }
+    await chips.first().scrollIntoViewIfNeeded();
+    console.log('::notice title=KR classes::'+width+'px · '+summaries.length+' class icons decoded');
     const board=page.locator('#roster .wow-board');
     const first=board.locator('.wow-tile:not(.wow-goal)').first();
     await first.waitFor();
@@ -35,11 +43,17 @@ try {
     await first.locator('canvas').waitFor({timeout:12000});
     await page.locator('.account-roster canvas').first().waitFor({timeout:12000});
     if (await board.locator('.wow-goal').count()) await board.locator('.wow-goal canvas').first().waitFor();
-    const skill=page.locator('.profession-cards .wow-emblem[data-src]').first();
-    if (await skill.count()) {
+    const skills=page.locator('.profession-cards button');
+    const count=await skills.count();
+    assert.equal(count,p.professions.length);
+    for (let i=0;i<count;i++) {
+      const skill=skills.nth(i);
       await skill.scrollIntoViewIfNeeded();
-      await skill.locator('canvas').waitFor();
+      await skill.locator('canvas').waitFor({timeout:10000});
     }
+    const recipes=page.locator('#roster-view details').filter({has:page.locator('summary').filter({hasText:/^습득 제작법/})});
+    const english=await recipes.locator('li').evaluateAll(rows=>rows.filter(r=>/[A-Za-z]{3}/.test(r.textContent)).length);
+    console.log('::notice title=KR skills::'+width+'px · '+count+' icons decoded · '+english+' untranslated recipe rows');
     await first.scrollIntoViewIfNeeded();
     await first.hover();
     await page.getByRole('tooltip').waitFor({timeout:5000});

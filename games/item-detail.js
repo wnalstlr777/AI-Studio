@@ -1,3 +1,4 @@
+import {grade,grades} from './wow-ko.js';
 // A single read-only surface. Mutations stay on separate, explicit controls.
 let anchor,panel,timer,pinned,restoring;
 export function dismiss(restore=false) {
@@ -22,10 +23,22 @@ function show(control,lines,lock=false) {
   panel=document.createElement('div');
   panel.id='wow-item-detail';
   panel.role='tooltip';
+  grade(panel,control.dataset.quality);
   for (const text of lines.filter(Boolean)) {
     const part=document.createElement(panel.firstChild?'div':'strong');
     part.textContent=text;
+    if (panel.firstChild && /^(획득처|교체 효과|장비 효과|능력치|현재 장비|대안|마법부여|출처) · /.test(text)) {
+      const tag=document.createElement('b');
+      tag.textContent=text.split(' · ')[0];
+      part.textContent=text.slice(tag.textContent.length+3);
+      part.prepend(tag);
+    }
     panel.append(part);
+  }
+  if (panel.dataset.grade) {
+    const rank=document.createElement('small');
+    rank.textContent=panel.dataset.grade;
+    panel.firstChild.append(rank);
   }
   document.body.append(panel);
   control.setAttribute('aria-describedby',panel.id);
@@ -90,7 +103,7 @@ function pump() {
       const canvas=document.createElement('canvas');
       canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
       canvas.getContext('2d').drawImage(img,0,0);
-      node.append(canvas);
+      node.replaceChildren(canvas);
     });
   }
 }
@@ -117,6 +130,7 @@ export function tile(name,lines,src,symbol,quality) {
   const button=document.createElement('button');
   button.type='button';
   button.className='wow-tile';
+  grade(button,quality);
   button.setAttribute('aria-label',name);
   button.append(icon(src,symbol,quality));
   const label=document.createElement('span');

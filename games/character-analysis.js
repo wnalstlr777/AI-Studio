@@ -1,3 +1,4 @@
+import {itemName,ko} from './wow-ko.js';
 import {kstDay,change,percent,timeline} from './cooldown-trends.js';
 import {cooldownWinners} from './market-data.js';
 
@@ -33,8 +34,8 @@ export function growth(now,old) {
   const slots = new Set([...now.equipment,...old.equipment].map(i=>i.slot));
   for (const slot of slots) {
     const a = now.equipment.find(i=>i.slot===slot), b = old.equipment.find(i=>i.slot===slot);
-    const name = a?.label ?? b?.label ?? slot;
-    if (a?.item!==b?.item) edits.push(name+' · '+(b?.name ?? '미착용')+' → '+(a?.name ?? '미착용'));
+    const name = ko(a?.label ?? b?.label ?? slot);
+    if (a?.item!==b?.item) edits.push(name+' · '+(b?itemName(b.item,b.name):'장비 미확인')+' → '+(a?itemName(a.item,a.name):'장비 미확인'));
     if (a && b && enchantKey(a)!==enchantKey(b)) {
       const text = i => i.enchants.map(e=>e.text || e.key).join(', ') || '표시 없음';
       edits.push(name+' 마법부여 · '+text(b)+' → '+text(a));
@@ -124,7 +125,7 @@ export function economy(profiles,market,now=Date.now()) {
     const lowest = p.equipment.filter(i=>i.level>0).sort((a,b)=>a.level-b.level)[0];
     if (lost.length) tasks.push('마법부여 우선 확인 · 이전에 표시된 '+lost.map(i=>i.label).join(', '));
     else tasks.push('마법부여 누락 판정 근거 부족 · 표시 없는 부위는 게임에서 확인하세요.');
-    if (lowest) tasks.push('낮은 장비 레벨부터 비교 · '+lowest.name+' ('+lowest.level+')');
+    if (lowest) tasks.push('낮은 장비 레벨부터 비교 · '+itemName(lowest.item,lowest.name)+' ('+lowest.level+')');
     else tasks.push('장비 레벨 미제공 · 교체 우선순위 판단 보류');
     return {profile,p,rows,tasks,daily:sum('daily'),monthly:sum('monthly'),changes:growth(p,old)};
   });

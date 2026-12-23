@@ -227,3 +227,47 @@
 #roster .wow-slot .wow-tile:not(.wow-goal)>span:last-child{flex:1}
 #roster .wow-slot .wow-tile small{overflow:hidden;text-overflow:ellipsis}
 @media(max-width:620px){#roster .wow-slot .wow-goal{padding:1px}}
+
+/* High-contrast WoW rarity scale on dark tooltips and light dashboard cards. */
+[data-quality=POOR]{--rarity:#aaa;--ink:#565d5a}
+[data-quality=COMMON]{--rarity:#fff;--ink:#33483e}
+[data-quality=UNCOMMON]{--rarity:#1eff00;--ink:#167326}
+[data-quality=RARE]{--rarity:#55aaff;--ink:#105ea6}
+[data-quality=EPIC]{--rarity:#ce8aff;--ink:#782db3}
+[data-quality=LEGENDARY]{--rarity:#ff891a;--ink:#a34700}
+[data-quality=ARTIFACT]{--rarity:#e6cc80;--ink:#735407}
+[data-quality=HEIRLOOM]{--rarity:#00ccff;--ink:#006982}
+#roster .wow-slot button[data-quality]{color:var(--ink);font-weight:700;border-left:3px solid var(--ink)}
+#roster .wow-slot .wow-tile small{color:#43594c}
+#roster .bis .bis-piece{padding:0;border-radius:10px;overflow:hidden}
+#roster .bis-piece>summary{padding:10px 12px;gap:10px;background:#f4f6f2;border-left:4px solid var(--ink,#779083);color:var(--ink,#30483e)}
+#roster .bis-piece>summary:hover{background:#edf2eb}
+#roster .bis-identity{flex:1;min-width:0}
+#roster .bis-identity small{font-size:.76rem;color:#516357;font-weight:600;display:block}
+#roster .bis-identity strong{font-size:1rem;display:block;color:inherit;font-weight:800}
+.bis-rank,#wow-item-detail strong small{font-size:12px;border:1px solid currentColor;border-radius:6px;padding:2px 6px;white-space:nowrap;font-weight:700}
+#roster .bis-field{display:grid;grid-template-columns:5.4em minmax(0,1fr);gap:8px;padding:9px 12px;border-top:1px solid #e2e7dd;font-size:.87rem;line-height:1.55;word-break:keep-all}
+.bis-field b{color:#49594c;font-size:.8rem}
+.bis-effect{background:#eef7eb;color:#205e35;font-weight:650}
+.bis-source{background:#fff7e6;color:#72470a}
+.bis-ref{display:block;padding:8px 12px;color:#586559;font-size:.74rem}
+#wow-item-detail[data-quality]{background:#141a29;border:1px solid var(--rarity);box-shadow:0 8px 25px #11192d42;color:#eef2f7}
+#wow-item-detail[data-quality] strong{color:var(--rarity);font-size:17px;line-height:1.35;display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:9px;border-bottom:1px solid #ffffff31}
+#wow-item-detail b{display:block;color:#435b49;font-size:12px;margin-top:8px}
+#wow-item-detail[data-quality] b{color:#f6d491}
+#wow-item-detail[data-quality] div:last-child{font-size:12px;color:#bfcbdf;margin-top:8px}
+@media(max-width:500px){
+ #roster .bis-piece>summary{gap:5px;padding:8px 5px}
+ #roster .bis-identity strong{font-size:.86rem}
+ #roster .bis-field{grid-template-columns:1fr;gap:2px;padding:7px 9px}
+ #roster .bis-rank{padding:1px 3px;font-size:11px}
+}
+
+#roster .recipe-heading{display:flex;align-items:center;gap:9px;margin-top:12px}
+.recipe-heading .wow-emblem{width:30px;height:30px}
+#roster .bis-grid button.wow-tile{width:100%;color:var(--ink,#294935);font-weight:750;margin-top:6px}
+#roster .bis-grid .wow-tile small{font-weight:500;color:#465c50}
+#roster .bis-slot-name{margin-left:auto;color:var(--ink,#294935);font-size:.92rem}
+#roster .bis details[data-slot]>summary{flex-wrap:wrap}
+#roster .bis-piece>summary:focus-visible{outline-offset:-3px}
+#roster .bis-field span{overflow-wrap:anywhere}

@@ -19,7 +19,7 @@ const now=Date.now();
 const due=ids.filter(id=>{
   const cached=saved.items?.[id];
   if (cached) items[id]=cached;
-  return !cached || now-cached.checked>7*86400000;
+  return !cached || !cached.qualityChecked || now-cached.checked>7*86400000;
 });
 if (due.length && process.env.WOW_BLIZZARD_CLIENT_ID) {
   const request=await client().catch(()=>null);
@@ -29,12 +29,13 @@ if (due.length && process.env.WOW_BLIZZARD_CLIENT_ID) {
   };
   async function resolve(id) {
     const item=await read('/data/wow/item/'+id);
-    const media=await read('/data/wow/media/item/'+id);
+    const media=items[id]?.icon ? null : await read('/data/wow/media/item/'+id);
     if (item===undefined || media===undefined) return;
     const icon=media?.assets?.find(a=>a.key==='icon')?.value;
-    const entry={checked:now};
+    const entry={...items[id],checked:now,qualityChecked:true};
     if (item?.id===id && typeof item.name==='string') {
       entry.name=item.name.slice(0,100);
+      entry.quality=item.quality?.type??item.preview_item?.quality?.type??entry.quality;
       entry.level=item.required_level;
       entry.armor=item.preview_item?.armor?.value;
       entry.stats=(item.preview_item?.stats??[]).map(s=>[s.type.name,s.value]);

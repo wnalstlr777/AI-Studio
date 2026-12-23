@@ -8,7 +8,7 @@ const weights={Expertise:31.65,Hit:20.47,Parry:18.56,Dodge:17.79,Crit:11.31,Bloc
   AP:0.22,Armor:0.11,Int:0.06,MP5:0.06,Healing:0.03};
 export const labels={Armor:'방어도',Defense:'방어 숙련도',Sta:'체력',Dodge:'회피%',Parry:'무기 막기%',
   Block:'방패 막기%',BlockValue:'방패 피해 방어량',Hit:'적중%',Expertise:'숙련%',Str:'힘',Agi:'민첩',
-  Int:'지능',Spi:'정신력',DPS:'무기 DPS',AP:'전투력',SpellDmg:'주문 피해',Healing:'치유',
+  Int:'지능',Spi:'정신력',DPS:'무기 초당 피해',AP:'전투력',SpellDmg:'주문 피해',Healing:'치유',
   Crit:'치명타%',MP5:'5초당 마나',Speed:'무기 속도'};
 export const slotNames={HEAD:'머리',NECK:'목',SHOULDER:'어깨',BACK:'등',CHEST:'가슴',WRIST:'손목',HANDS:'손',
   WAIST:'허리',LEGS:'다리',FEET:'발',FINGER_1:'반지 1',FINGER_2:'반지 2',TRINKET_1:'장신구 1',

@@ -35,7 +35,7 @@ test('roster, history, private alts, crafting and lock',async({page,baseURL},inf
     await page.locator('a[href="#wow-characters"]').click();
     await expect(box).toContainText('숙련·제작법 충족');
     await box.getByText('습득 제작법 1개',{exact:true}).click();
-    await expect(box.getByText('Mooncloth',{exact:true})).toBeVisible();
+    await expect(box.getByText('달빛 옷감',{exact:true})).toBeVisible();
     await expect(box.locator('.profession-cards')).toContainText('가죽세공');
     await expect(box.locator('.profession-cards')).toContainText('정제된 깊은바다 소금 제작 가능');
     await expect(box.locator('.profession-cards')).toContainText('정제기 필요');
@@ -155,7 +155,7 @@ test('installed policy admits Blizzard media in the account view',async({page})=
   await page.evaluate(async base=>{
     const {characterSession}=await import('/games/character-panel.js');
     const p={name:'검수',job:'성기사',classId:2,level:60,stats:{health:100},at:new Date().toISOString(),
-      groups:[],professions:[{id:165,name:'Leatherworking',rank:250,max:300}],
+      groups:[],professions:[{id:165,name:'Leatherworking',rank:250,max:300},{name:'Cooking',secondary:true,rank:120},{name:'Fishing',secondary:true},{name:'First Aid',secondary:true}],
       equipment:[{slot:'HEAD',item:10749,name:'투구',mediaUrl:base+'133124.jpg',enchants:[]}]};
     characterSession(async()=>({worker:true,oauth:{state:'linked',verified:1,total:1},
       main:p.name,profiles:[{name:p.name,days:[p]}],summaries:[p]}));
@@ -165,5 +165,10 @@ test('installed policy admits Blizzard media in the account view',async({page})=
     await frame.scrollIntoViewIfNeeded();
     await expect(frame.locator('canvas')).toBeVisible();
   }
-  expect(requests).toEqual(expect.arrayContaining(['classicon_paladin','133124','trade_leatherworking'].map(k=>base+k+'.jpg')));
+  for (const title of ['요리','낚시','응급치료']) {
+    const cell=page.locator('.profession-cards button').filter({hasText:title});
+    await cell.scrollIntoViewIfNeeded();
+    await expect(cell.locator('canvas')).toBeVisible();
+  }
+  expect(requests).toEqual(expect.arrayContaining(['inv_misc_food_15','trade_fishing','spell_holy_sealofsacrifice','classicon_paladin','133124','trade_leatherworking'].map(k=>base+k+'.jpg')));
 });

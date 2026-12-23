@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 process.chdir(fileURLToPath(new URL('.',import.meta.url)));
 await cp('ui','public',{recursive:true});
 for (const dir of ['games','ota']) await mkdir('public/'+dir,{recursive:true});
-for (const name of ['character-panel','item-detail','character-analysis','market-data','cooldown-trends','cooldown-chart',
+for (const name of ['character-panel','item-detail','wow-ko','character-analysis','market-data','cooldown-trends','cooldown-chart',
   'bis-panel','bis-analysis','gear-market','forever-bis','profit']) {
   await copyFile('../games/'+name+'.js','public/games/'+name+'.js');
 }

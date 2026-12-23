@@ -22,7 +22,7 @@ const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=
   css: 'text/css; charset=utf-8', png: 'image/png', gif: 'image/gif', webp: 'image/webp' };
 // A new release validator must not inherit a cooldown from a worker that
 // could not recognize the expanded file manifest.
-const checkRevision = 3;
+const checkRevision = 4;
 const empty = () => ({ channels: {}, releases: {}, history: [] });
 let queue = Promise.resolve();
 let download;
@@ -249,6 +249,12 @@ async function navigate(request, channel) {
 
 async function cachedFile(request, channel, sequence, path) {
   const [cache, state] = await load();
+  // Reloading the installed dashboard should also apply a verified pending
+  // update. Keep assets of other open versions pinned to their own release.
+  const current=state.channels[channel];
+  if (request.mode==='navigate' && path==='index.html' && current?.pending && current.active===channel+'/'+sequence) {
+    return navigate(request,channel);
+  }
   const release = state.releases[channel + '/' + sequence];
   if (request.mode === 'navigate' && !(await usable(cache, release))) {
     return Response.redirect(url('?channel=' + channel));

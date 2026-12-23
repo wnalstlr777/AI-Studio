@@ -1,4 +1,5 @@
-import {icon,mark,tile,describe,dismiss} from './item-detail.js';
+import {ko} from './wow-ko.js';
+import {icon,tile,describe,dismiss} from './item-detail.js';
 import {supportsProtection} from './bis-analysis.js';
 import {bisPanel,equipmentBoard} from './bis-panel.js';
 import {appRoot} from '../ota/location.js';
@@ -11,7 +12,7 @@ const access = document.querySelector('#roster-access');
 const status = document.querySelector('#roster-status');
 const view = document.querySelector('#roster-view');
 const first = '잠만 요';
-const date = at => new Date(at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'})+' KST';
+const date = at => new Date(at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'})+' 한국 시간';
 let feed,market,api,account,selected=first,dispose,period=30,metric='레벨',busy=false;
 let disposeBis,brainApi,pollTimer,linkWindow;
 const cloudHost='https://hina-api.wnalstlr777.workers.dev';
@@ -202,11 +203,11 @@ function bar(...children) {
 // Blizzard KR Forever static media. Never interpolate user-supplied names.
 const classIcons={1:'warrior',2:'paladin',3:'hunter',4:'rogue',5:'priest',7:'shaman',8:'mage',9:'warlock',11:'druid'};
 const skillIcons={197:'trade_tailoring',165:'trade_leatherworking',171:'trade_alchemy',164:'trade_blacksmithing',
-  182:'trade_herbalism',202:'trade_engineering',333:'trade_engraving',186:'trade_mining',393:'inv_misc_pelt_wolf_01'};
+  182:'trade_herbalism',202:'trade_engineering',333:'trade_engraving',186:'trade_mining',393:'inv_misc_pelt_wolf_01',185:'inv_misc_food_15',356:'trade_fishing',129:'spell_holy_sealofsacrifice'};
 const original=file=>file?'https://render.worldofwarcraft.com/forever-kr/icons/56/'+file+'.jpg':null;
 function chip(item,p,main,state) {
   const name=item.name;
-  const job=p?.job??item.job??'직업 미확인';
+  const job=ko(p?.job??item.job??'직업 미확인');
   const line=button('',()=>{
     if (!p) return;
     if (name===selected) return;
@@ -217,13 +218,14 @@ function chip(item,p,main,state) {
   line.dataset.name=name;
   const label=el('strong',(name===main?'본캐 · ':'')+name);
   label.append(el('small',job+' · '+(item.level??p?.level??'—')));
-  const classKey=p?.classId??item.classId??({'전사':1,'성기사':2,'사냥꾼':3,'도적':4,'사제':5,'주술사':7,'마법사':8,'흑마법사':9,'드루이드':11})[job];
+  const id=p?.classId??item.classId;
+  const classKey=classIcons[id]?id:({'전사':1,'성기사':2,'사냥꾼':3,'도적':4,'사제':5,'주술사':7,'마법사':8,'흑마법사':9,'드루이드':11})[job];
   const file=classIcons[classKey];
   line.append(icon(original(file && 'classicon_'+file),job.slice(0,1)),label);
-  mark(line.firstChild,({1:'sword',2:'shield',3:'bow',4:'blade',5:'star',7:'bolt',8:'wand',9:'moon',11:'leaf'})[classKey]);
+
   if (state) label.append(el('small',state));
-  const specs=p?.groups.find(g=>g.active)?.specs.filter(s=>s.points>0).map(s=>s.name+' '+s.points);
-  describe(line,[name,job,item.race??p?.race,...(specs??[]),state,p && date(p.at)]);
+  const specs=p?.groups.find(g=>g.active)?.specs.filter(s=>s.points>0).map(s=>ko(s.name)+' '+s.points);
+  describe(line,[name,job,ko(item.race??p?.race),...(specs??[]),state,p && date(p.at)]);
   return line;
 }
 
@@ -463,9 +465,9 @@ function render() {
     view.append(actions);
   }
   view.append(el('p',(profile.failedAt?'갱신 지연 · ':'')+'마지막 갱신 '+date(p.at)+' · '+(account?.worker?'비공개 계정':p.name===first?'공개 전정실':'개인 서버'),'muted'));
-  const active=p.groups.find(g=>g.active)?.specs.filter(s=>s.points>0).map(s=>s.name+' '+s.points).join(' · ');
+  const active=p.groups.find(g=>g.active)?.specs.filter(s=>s.points>0).map(s=>ko(s.name)+' '+s.points).join(' · ');
 
-  view.append(el('h3',[p.name,active,p.job,'Lv. '+p.level,p.race,p.average!=null?'장비 평균 '+p.average:''].filter(Boolean).join(' · ')));
+  view.append(el('h3',[p.name,active,ko(p.job),p.level+'레벨',ko(p.race),p.average!=null?'장비 평균 '+p.average:''].filter(Boolean).join(' · ')));
   const stats=el('div',null,'wow-stats');
   const prior=profile.days.at(-2);
   const order=['armor','stamina','health','defense','melee_hit','dodge','parry','block'];
@@ -474,8 +476,8 @@ function render() {
     if (!Number.isFinite(n)) continue;
     const label=statNames[k]??k;
     const b=button(label,()=>{});
-    b.append(el('strong',n));
-    stats.append(describe(b,[label+' '+n,'전정실 · '+date(p.at),Number.isFinite(old)?
+    b.append(el('strong',Number(n.toFixed(2))));
+    stats.append(describe(b,[label+' '+Number(n.toFixed(2)),'전정실 · '+date(p.at),Number.isFinite(old)?
       date(prior.at)+' 대비 '+Number((n-old).toFixed(2)):'이전 수치 미제공']));
   }
   if (!stats.childElementCount) stats.append(el('span','능력치 미제공'));
@@ -494,20 +496,24 @@ function render() {
   if(count>10) recipes.append(search);
   for (const s of p.professions) {
     const names=learnedRecipes(s),title=skillTitle(s),rank=(s.rank??'—')+' / '+(s.max??'—');
-    recipes.append(el('strong',title+' · '+rank));
-    if (names?.length) list(recipes,names);
-    else recipes.append(el('p',names===null?'API 목록 미제공':'반환된 제작법 없음','muted'));
-    if (s.secondary) continue;
+
+
+
     const badges=professionCraftBadges(s,rows);
-    const key=s.id??({'재봉술':197,'가죽세공':165,'연금술':171,'대장기술':164,'약초채집':182,'기계공학':202,'마법부여':333,'채광':186,'무두질':393})[professionName(s.name)];
+    const key=skillIcons[s.id]?s.id:({'재봉술':197,'가죽세공':165,'연금술':171,'대장기술':164,'약초채집':182,'기계공학':202,'마법부여':333,'채광':186,'무두질':393,'요리':185,'낚시':356,'응급치료':129})[professionName(s.name)];
+    const heading=el('strong',null,'recipe-heading');
+    heading.append(icon(original(skillIcons[key]),title[0]),title+' · '+rank);
+    recipes.append(heading);
+    if (names?.length) list(recipes,names.map(ko));
+    else recipes.append(el('p',names===null?'목록 미제공':'반환된 제작법 없음','muted'));
     const skill=tile(title+' · '+rank,[names?'습득 제작법 '+names.length+'개':'제작법 미제공',
       ...rows.filter(r=>professionName(r.skill)===professionName(s.name)).map(r=>r.name+' · 요구 '+r.rank+' · '+r.status),
       ...badges.map(b=>b.detail+' · '+b.cooldown)],original(skillIcons[key]),title[0]);
-    mark(skill.firstChild,({197:'needle',165:'hide',171:'flask',164:'hammer',182:'leaf',202:'ring',333:'wand',186:'gem',393:'blade'})[key]);
+
     for(const badge of badges) skill.lastChild.append(el('small',badge.label+' · '+badge.detail,'profession-craft-badge'));
     skillCards.append(skill);
   }
-  plan.append(skillCards.childElementCount?skillCards:el('span','주 전문기술 미제공'));
+  plan.append(skillCards.childElementCount?skillCards:el('span','전문기술 미제공'));
   const covered=data.filter(d=>d.daily!=null);
   const total=key=>covered.length?gold(covered.reduce((n,d)=>n+d[key],0)):'산정 보류';
   plan.append(el('p',p.name+' 예상 · 하루 '+gold(current.daily)+' · 30일 '+gold(current.monthly)));
@@ -517,7 +523,7 @@ function render() {
   for (const r of rows) {
     const item=el('article');
     const control=tile(r.name,['#'+r.id,r.skill+' '+(r.rankNow??'—')+' / '+r.rank,r.status,
-      ...(r.materials??[]).map(m=>m.name+' × '+m.quantity+' · '+gold(m.total)),
+      ...(r.materials??[]).map(m=>ko(m.name)+' × '+m.quantity+' · '+gold(m.total)),
       '등록가 '+gold(r.sale)+' × '+(r.quantity??1)+' · 원가 '+gold(r.cost)+' · 수수료 '+gold(r.fee),
       '순이익 '+gold(r.profit)+' ÷ '+r.hours+'시간 × 24',
       '7일 시세 '+percent(r.priceChange)+' · 순이익 변화 '+gold(r.profitChange),
@@ -546,8 +552,8 @@ function render() {
   for (const [index,g] of p.groups.entries()) {
     spec.append(el('strong','구성 '+(index+1)+(g.active?' · 활성':'')));
     for (const s of g.specs) {
-      spec.append(tile(s.name+' · '+(s.points??'—')+'점',s.talents.map(t=>t.name+' '+(t.rank??'')),null,s.name?.[0]??'특'));
-      list(spec,s.talents.map(t=>t.name+' '+(t.rank??'')));
+      spec.append(tile(ko(s.name)+' · '+(s.points??'—')+'점',s.talents.map(t=>ko(t.name)+' '+(t.rank??'')),null,s.name?.[0]??'특'));
+      list(spec,s.talents.map(t=>ko(t.name)+' '+(t.rank??'')));
     }
   }
   for (const d of view.querySelectorAll(':scope > details')) d.open=opened.get(d.firstChild.textContent)??d.open;
