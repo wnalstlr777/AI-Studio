@@ -1,0 +1,37 @@
+name: Public WoW icon display check
+on:
+  push:
+    branches: [qa/wow-icon-display]
+permissions: {}
+jobs:
+  display:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: npm install playwright --ignore-scripts --no-audit --no-fund
+      - run: |
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome'});
+          const page=await browser.newPage();
+          const samples=new Set();
+          page.on('response',r=>{
+            const u=new URL(r.url());
+            if(r.request().resourceType()==='image' && /^https:$/.test(u.protocol) && /icon|wow|item/i.test(u.href))samples.add((u.host+u.pathname).replace(/[^a-z0-9_.\/-]/gi,'').slice(0,120));
+          });
+          try {
+            const r=await page.goto('https://wowf.io/',{waitUntil:'domcontentloaded'});
+            await page.waitForTimeout(4500);
+            const links=await page.locator('a').evaluateAll(els=>[...new Set(els.map(a=>new URL(a.href,location.href)).filter(u=>u.origin===location.origin && /^\/[a-z/-]+$/i.test(u.pathname)).map(u=>u.pathname))]);
+            console.log('::notice title=Public::'+r.status()+' '+links.slice(0,25).join(' '));
+            for(const link of links.filter(l=>/item|auction|gear|bis|profession/.test(l)).slice(0,2)){
+              await page.goto('https://wowf.io'+link,{waitUntil:'domcontentloaded'});
+              await page.waitForTimeout(3500);
+            }
+            console.log('::notice title=Images::'+samples.size+' '+[...samples].slice(-14).join(' '));
+          } finally {await browser.close();}
+          for(const path of ['forever-kr/icons/56/classicon_paladin.jpg','us/icons/56/classicon_paladin.jpg','forever-kr/icons/56/trade_leatherworking.jpg','us/icons/56/trade_leatherworking.jpg']){
+            const r=await fetch('https://render.worldofwarcraft.com/'+path);
+            console.log('::notice title=CDN::'+path+' '+r.status+' '+r.headers.get('content-type'));
+          }
+          JS
