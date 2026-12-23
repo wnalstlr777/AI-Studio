@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {characterStore} from './characters.js';
 import {record,cleanName,collectProfile} from '../scripts/wow-profile.mjs';
-import {economy,growth} from '../games/character-analysis.js';
+import {economy,growth,professionName,professionCraftBadges} from '../games/character-analysis.js';
 
 const now = Date.now();
 const p={name:'테스트',level:20,at:new Date(now).toISOString(),job:'전사',stats:{health:200},
@@ -181,4 +181,30 @@ test('cooldown recipes use learned names and salt device evidence without assumi
   assert.equal(after.rows.find(r=>r.id===15409).waiting,true);
   assert.equal(after.daily,300);
   assert.equal(economy([{...profile,days:[{...snapshot,professions:[{name:'가죽세공',rank:249,recipes:[]}]}],crafts:{'salt-shaker-791':now-1000}}],feed,now)[0].rows.find(r=>r.id===15409).ready,false);
+});
+test('English profession names and recipes match Korean cooldown rows and display properly qualified badges',()=>{
+  const rows=[
+    {id:14342,name:'달빛 옷감',skill:'재봉술',rank:230,group:'mooncloth',hours:95,daily:300,monthly:9000},
+    {id:15409,name:'정제된 깊은바다 소금',skill:'가죽세공',rank:250,group:'salt-shaker-791',hours:71,daily:200,monthly:6000},
+    {id:12360,name:'아케이나이트 주괴',skill:'연금술',rank:275,group:'transmute-310',hours:47,daily:100,monthly:3000}
+  ];
+  const snapshot={...p,professions:[
+    {name:'Tailoring',rank:230,recipes:['Mooncloth']},
+    {name:'Leatherworking',rank:250,recipes:[]},
+    {name:'Alchemy',rank:275,recipes:['Transmute: Arcanite']},
+    {name:'First Aid',rank:75,recipes:[]}
+  ]};
+  const feed={observedAt:p.at,houseId:1,cooldown:{rows,history:[]}};
+  const data=economy([record(null,snapshot)],feed,now)[0];
+  assert.equal(professionName('Leatherworking'),'가죽세공');
+  assert.equal(professionName('First Aid'),'응급치료');
+  assert.equal(data.rows.find(r=>r.id===14342).ready,true);
+  assert.equal(data.rows.find(r=>r.id===12360).ready,true);
+  assert.equal(data.rows.find(r=>r.id===15409).rankNow,250);
+  assert.equal(data.rows.find(r=>r.id===15409).ready,false);
+  const badges=professionCraftBadges(snapshot.professions[1],data.rows);
+  assert.equal(badges[0].label,'정제된 깊은바다 소금 제작 가능');
+  assert.match(badges[0].detail,/정제기 필요/);
+  assert.equal(professionCraftBadges({...snapshot.professions[1],rank:249},data.rows).length,0);
+  assert.equal(professionCraftBadges(snapshot.professions[3],data.rows).length,0);
 });

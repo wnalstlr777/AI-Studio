@@ -5,7 +5,16 @@ export const statNames = {defense:'방어 숙련도',dodge:'회피 %',parry:'무
   stamina:'체력',armor:'방어도',spirit:'정신력',speed:'속도',mastery:'특화',melee_crit:'근접 치명타',
   melee_haste:'근접 가속',versatility:'유연성'};
 export const gold = n => n == null ? '미확인' : (n/10000).toLocaleString('ko-KR',{maximumFractionDigits:4})+'골드';
-export const skillKey = p => p.name+' · '+(p.tier || '숙련');
+const professionLabels = new Map(Object.entries({
+  alchemy:'연금술', blacksmithing:'대장기술', enchanting:'마법부여', engineering:'기계공학',
+  herbalism:'약초채집', leatherworking:'가죽세공', mining:'채광', skinning:'무두질',
+  tailoring:'재봉술', cooking:'요리', fishing:'낚시', 'first aid':'응급치료',
+  '가죽세공술':'가죽세공', '재봉':'재봉술', '연금':'연금술'
+}));
+export const professionName = name => typeof name==='string' ?
+  professionLabels.get(name.trim().toLowerCase()) ?? name.trim() : '미확인';
+export const skillKey = p => professionName(p.name)+' · '+(p.tier ? professionName(p.tier) : '숙련');
+export const skillTitle = p => !p.tier || professionName(p.tier)===professionName(p.name) ? professionName(p.name) : skillKey(p);
 const delta = (a,b) => Number.isFinite(a) && Number.isFinite(b) ? a-b : null;
 const sign = n => (n>0?'+':'')+Number(n.toFixed(2));
 const enchantKey = item => item.enchants.map(e=>e.key ?? e.text).sort().join('|');
@@ -19,7 +28,7 @@ export function growth(now,old) {
   }
   for (const p of now.professions) {
     const d = delta(p.rank,old.professions.find(x=>skillKey(p)===skillKey(x))?.rank);
-    if (d) edits.push(p.name+' '+sign(d));
+    if (d) edits.push(professionName(p.name)+' '+sign(d));
   }
   const slots = new Set([...now.equipment,...old.equipment].map(i=>i.slot));
   for (const slot of slots) {
@@ -41,19 +50,34 @@ export function growth(now,old) {
 
 // Exact names only; Forever uses shorter names for some transformation spells.
 const recipeAliases = {
-  12360:['아케이나이트','아케이나이트 주괴 변환'],
+  14342:['Mooncloth'],
+  15409:['Refined Deeprock Salt'],
+  12360:['아케이나이트','아케이나이트 주괴 변환','Arcanite','Arcanite Bar'],
   251290:['군단석','군단석 주괴 변환']
 };
 const normalizedRecipe = name => name.normalize('NFC').trim().replace(/\s+/g,' ');
 function matchesRecipe(name,row) {
-  const text=normalizedRecipe(name);
+  const text=normalizedRecipe(name).toLowerCase().replace(/\s*:\s*/g,': ');
   return [row.name,...(recipeAliases[row.id]??[])].some(alias=>{
-    const target=normalizedRecipe(alias);
+    const target=normalizedRecipe(alias).toLowerCase();
     return text===target || text.endsWith(': '+target);
   });
 }
 export function learnedRecipes(skill) {
   return Array.isArray(skill.recipes)?[...new Set(skill.recipes.filter(n=>typeof n==='string' && n.trim()).map(normalizedRecipe))]:null;
+}
+
+// Badges show the skill and learned-recipe conditions, not real-time readiness.
+export function professionCraftBadges(skill,rows) {
+  return rows.filter(r=>professionName(skill.name)===professionName(r.skill) &&
+    Number.isFinite(skill.rank) && skill.rank>=r.rank && skill.rank===r.rankNow).flatMap(r=>{
+    const salt=r.id===15409 && r.group==='salt-shaker-791';
+    if (!r.ready && !salt) return [];
+    return [{label:r.name+' 제작 가능',
+      detail:salt?(r.ready?'수동 제작 기록 확인':'가죽세공 250 충족 · 정제기 필요'):
+        '숙련·습득 제작법 충족',
+      cooldown:r.waiting?'기록상 대기 중':'실제 쿨타임 게임 확인'}];
+  });
 }
 
 export function economy(profiles,market,now=Date.now()) {
@@ -63,7 +87,7 @@ export function economy(profiles,market,now=Date.now()) {
   return profiles.map(profile=>{
     const p = profile.days.at(-1);
     const rows = (market?.cooldown?.rows ?? []).map(r=>{
-      const skills = p.professions.filter(s=>s.name===r.skill);
+      const skills = p.professions.filter(s=>professionName(s.name)===professionName(r.skill));
       const known = skills.find(s=>learnedRecipes(s)?.some(name=>matchesRecipe(name,r)));
       const skill = known ?? (skills.length===1 ? skills[0] : null);
       const rank = skill?.rank;

@@ -2,7 +2,7 @@ import {bisPanel} from './bis-panel.js';
 import {appRoot} from '../ota/location.js';
 import {chart} from './cooldown-chart.js';
 import {dayLabel,kstDay,percent} from './cooldown-trends.js';
-import {economy,gold,growth,skillKey,statNames,learnedRecipes} from './character-analysis.js';
+import {economy,gold,growth,skillKey,statNames,learnedRecipes,skillTitle,professionCraftBadges} from './character-analysis.js';
 
 const root = document.querySelector('#wow-characters');
 const access = document.querySelector('#roster-access');
@@ -459,7 +459,17 @@ function render() {
     disposeBis=bisPanel(bis,profile,market,briefing);
   } else bis.append(el('p','현재 검증 범위는 한국 호드 60레벨 보호 성기사입니다.','muted'));
   const plan=section('전문기술과 제작 수익',true);
-  cards(plan,p.professions.map(s=>[s.tier===s.name?s.name:skillKey(s),(s.rank??'—')+' / '+(s.max??'—')]));
+  const skillCards=el('div',null,'cd-stats profession-cards');
+  for (const s of p.professions) {
+    const cell=el('div',skillTitle(s));
+    cell.append(el('strong',(s.rank??'—')+' / '+(s.max??'—')));
+    for (const badge of professionCraftBadges(s,rows)) {
+      cell.append(el('span',badge.label,'profession-craft-badge'),
+        el('small',badge.detail+' · '+badge.cooldown,'profession-craft-note'));
+    }
+    skillCards.append(cell);
+  }
+  plan.append(skillCards);
   plan.append(el('p','확인된 수익 합계 · '+covered.length+'/'+data.length+'명 · 하루 '+total('daily')+' · 30일 '+total('monthly'),'cd-total'));
   // One overview for all characters, including those whose price is unavailable.
   for (const d of data) {
@@ -473,7 +483,7 @@ function render() {
     recipes.append(el('summary',supplied?'습득 제작법 '+count+'개':'습득 제작법 미제공'));
     for (const skill of d.p.professions) {
       const names=learnedRecipes(skill);
-      recipes.append(el('strong',skill.tier===skill.name?skill.name:skillKey(skill)));
+      recipes.append(el('strong',skillTitle(skill)));
       if (names?.length) list(recipes,names);
       else recipes.append(el('p',names===null?'API 목록 미제공':'반환된 제작법 없음','muted'));
     }

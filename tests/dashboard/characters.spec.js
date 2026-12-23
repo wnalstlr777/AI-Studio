@@ -16,7 +16,7 @@ test('roster, history, private alts, crafting and lock',async({page,baseURL},inf
   const p={at,name:'잠만 요',level:60,job:'사제',stats:{health:1200,strength:80},average:null,
     equipment:[{item:2,slot:'HEAD',label:'머리',name:'모자',enchants:[]}],
     groups:[{active:true,specs:[{name:'수양',points:15,talents:[{name:'보호',rank:1}]}]}],
-    professions:[{name:'재봉술',tier:'재봉술',rank:245,max:300,recipes:['달빛 옷감']}]};
+    professions:[{name:'Tailoring',tier:'Tailoring',rank:245,max:300,recipes:['Mooncloth']},{name:'Leatherworking',rank:250,max:300,recipes:[]}]};
   const days=[4,3,1,0].map(i=>({...p,level:60-i,at:new Date(Date.now()-i*86400000).toISOString()}));
   const rows=priceCooldowns(new Map([[14342,[{price:50000,quantity:2}]],[14256,[{price:5000,quantity:3}]]]),500);
   const market={schemaVersion:1,game:'wow-forever',region:'kr',faction:'horde',houseId:1,
@@ -35,7 +35,11 @@ test('roster, history, private alts, crafting and lock',async({page,baseURL},inf
     await page.locator('a[href="#wow-characters"]').click();
     await expect(box).toContainText('숙련·제작법 충족');
     await box.getByText('습득 제작법 1개',{exact:true}).click();
-    await expect(box.getByText('달빛 옷감',{exact:true})).toBeVisible();
+    await expect(box.getByText('Mooncloth',{exact:true})).toBeVisible();
+    await expect(box.locator('.profession-cards')).toContainText('가죽세공');
+    await expect(box.locator('.profession-cards')).toContainText('정제된 깊은바다 소금 제작 가능');
+    await expect(box.locator('.profession-cards')).toContainText('정제기 필요');
+    await expect(box.locator('.profession-cards')).toContainText('달빛 옷감 제작 가능');
     await expect(box).toContainText('레벨 +1');
     await expect(box.locator('canvas')).toBeVisible();
     const click=name=>box.getByRole('button',{name,exact:true}).click();
