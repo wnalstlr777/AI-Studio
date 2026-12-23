@@ -34,6 +34,8 @@ test('roster, history, private alts, crafting and lock',async({page,baseURL},inf
     await expect(box).toBeHidden();
     await page.locator('a[href="#wow-characters"]').click();
     await expect(box).toContainText('숙련·제작법 충족');
+    await box.getByText('습득 제작법 1개',{exact:true}).click();
+    await expect(box.getByText('달빛 옷감',{exact:true})).toBeVisible();
     await expect(box).toContainText('레벨 +1');
     await expect(box.locator('canvas')).toBeVisible();
     const click=name=>box.getByRole('button',{name,exact:true}).click();

@@ -39,6 +39,23 @@ export function growth(now,old) {
   return edits.length ? edits : ['비교 가능한 항목에서 변화가 없습니다.'];
 }
 
+// Exact names only; Forever uses shorter names for some transformation spells.
+const recipeAliases = {
+  12360:['아케이나이트','아케이나이트 주괴 변환'],
+  251290:['군단석','군단석 주괴 변환']
+};
+const normalizedRecipe = name => name.normalize('NFC').trim().replace(/\s+/g,' ');
+function matchesRecipe(name,row) {
+  const text=normalizedRecipe(name);
+  return [row.name,...(recipeAliases[row.id]??[])].some(alias=>{
+    const target=normalizedRecipe(alias);
+    return text===target || text.endsWith(': '+target);
+  });
+}
+export function learnedRecipes(skill) {
+  return Array.isArray(skill.recipes)?[...new Set(skill.recipes.filter(n=>typeof n==='string' && n.trim()).map(normalizedRecipe))]:null;
+}
+
 export function economy(profiles,market,now=Date.now()) {
   const series = market?.cooldown && timeline(market);
   const fresh = series && !market.cooldown.delayed && Math.abs(now-Date.parse(market.observedAt))<36*3600000;
@@ -47,13 +64,18 @@ export function economy(profiles,market,now=Date.now()) {
     const p = profile.days.at(-1);
     const rows = (market?.cooldown?.rows ?? []).map(r=>{
       const skills = p.professions.filter(s=>s.name===r.skill);
-      const known = skills.find(s=>s.recipes?.some(n=>n===r.name || n.endsWith(': '+r.name)));
+      const known = skills.find(s=>learnedRecipes(s)?.some(name=>matchesRecipe(name,r)));
       const skill = known ?? (skills.length===1 ? skills[0] : null);
       const rank = skill?.rank;
-      const ready = Boolean(known && rank>=r.rank);
-      const status = !skills.length ? '전문기술 미확인' : rank==null ? '숙련도 미확인' :
-        rank<r.rank ? '추가 육성 +'+(r.rank-rank) : !known ? '숙련 충족 · 제작법 확인 필요' : '숙련·제작법 충족';
       const start = profile.crafts?.[r.group];
+      const recorded = Number.isFinite(start) && start>0 && start<=now;
+      // Refined salt is a device use, not necessarily a learned profession recipe.
+      const salt = r.id===15409 && r.group==='salt-shaker-791';
+      const ready = Boolean(rank>=r.rank && (known || (salt && recorded)));
+      const status = !skills.length ? '전문기술 미확인' : rank==null ? '숙련도 미확인' :
+        rank<r.rank ? '추가 육성 +'+(r.rank-rank) : salt && recorded ? '숙련 충족 · 제작 기록 확인' :
+        known ? '숙련·제작법 충족' : salt ? '숙련 충족 · 정제기 확인' :
+        skills.some(s=>learnedRecipes(s)===null) ? '숙련 충족 · 제작법 미제공' : '숙련 충족 · 습득 목록에 없음';
       const until = start ? start+r.hours*3600000 : null;
       const past = series.get(r.id)?.get(end-7);
       return {...r,rankNow:rank,ready,status,until,waiting:until>now,

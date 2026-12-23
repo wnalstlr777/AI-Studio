@@ -2,7 +2,7 @@ import {bisPanel} from './bis-panel.js';
 import {appRoot} from '../ota/location.js';
 import {chart} from './cooldown-chart.js';
 import {dayLabel,kstDay,percent} from './cooldown-trends.js';
-import {economy,gold,growth,skillKey,statNames} from './character-analysis.js';
+import {economy,gold,growth,skillKey,statNames,learnedRecipes} from './character-analysis.js';
 
 const root = document.querySelector('#wow-characters');
 const access = document.querySelector('#roster-access');
@@ -461,8 +461,26 @@ function render() {
   const plan=section('전문기술과 제작 수익',true);
   cards(plan,p.professions.map(s=>[s.tier===s.name?s.name:skillKey(s),(s.rank??'—')+' / '+(s.max??'—')]));
   plan.append(el('p','확인된 수익 합계 · '+covered.length+'/'+data.length+'명 · 하루 '+total('daily')+' · 30일 '+total('monthly'),'cd-total'));
-  list(plan,data.map(d=>d.p.name+' · 하루 '+gold(d.daily)+' · 30일 '+gold(d.monthly)));
-  plan.append(el('p','습득 제작법과 숙련 조건이 확인된 흑자 품목 중 공유 쿨타임별 한 건만 합산합니다. 재료·도구 및 실제 대기 시간은 게임에서 확인하세요.','muted'));
+  // One overview for all characters, including those whose price is unavailable.
+  for (const d of data) {
+    const entry=el('article');
+    entry.append(el('strong',d.p.name+' · 하루 '+gold(d.daily)+' · 30일 '+gold(d.monthly)));
+    const candidates=d.rows.filter(r=>r.rankNow!=null);
+    if (candidates.length) list(entry,candidates.map(r=>r.name+' · '+r.status+(r.waiting?' · 기록상 대기 중':'')));
+    const recipes=el('details');
+    const count=d.p.professions.reduce((sum,s)=>sum+(learnedRecipes(s)?.length??0),0);
+    const supplied=d.p.professions.some(s=>learnedRecipes(s)!==null);
+    recipes.append(el('summary',supplied?'습득 제작법 '+count+'개':'습득 제작법 미제공'));
+    for (const skill of d.p.professions) {
+      const names=learnedRecipes(skill);
+      recipes.append(el('strong',skill.tier===skill.name?skill.name:skillKey(skill)));
+      if (names?.length) list(recipes,names);
+      else recipes.append(el('p',names===null?'API 목록 미제공':'반환된 제작법 없음','muted'));
+    }
+    entry.append(recipes);
+    plan.append(entry);
+  }
+  plan.append(el('p','숙련·습득 제작법 또는 정제 소금의 수동 제작 기록을 확인한 흑자 품목 중 공유 쿨타임별 한 건만 합산합니다. 재료·도구 및 실제 대기 시간은 게임에서 확인하세요.','muted'));
   if (!rows.length) plan.append(el('p','경매장 시세 수집 대기'));
   const grid=el('div',null,'recipe-grid');
   plan.append(grid);
