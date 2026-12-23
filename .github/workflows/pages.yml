@@ -92,7 +92,7 @@ jobs:
           node-version: '22'
       - run: npm install --no-audit --no-fund --package-lock=false
       - name: Verify dashboard menu discoverability
-        run: DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" npm run test:dashboard
+        run: DASHBOARD_CHROMIUM_PATH="$(command -v google-chrome)" npm run test:dashboard -- --reporter=list,github
       - run: node --test brain/brain.test.js brain/studio.test.js brain/characters.test.js ota/protocol.test.js mind/mind.test.js games/wow-market.test.js games/profit.test.js games/bis.test.js house/house.test.js
       - run: node desktop/scripts/validate-asset-manifest.mjs
       - run: node desktop/scripts/validate-asset-manifest.mjs idle-manifest.json
