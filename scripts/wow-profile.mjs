@@ -12,9 +12,9 @@ const label = s => typeof s === 'string' ? s.slice(0,160) : null;
 const day = at => Math.floor((Date.parse(at)+32400000)/86400000);
 const stats = ['health','power','strength','agility','intellect','stamina','armor','spirit','speed','mastery','melee_crit','melee_haste','versatility','defense','dodge','parry','block','melee_hit','expertise','spell_power','attack_power'];
 
-// Only use a roster link for the verified KR Forever character. Never forward
-// its host or query. The API's returned ID must still match the account.
-export function rosterSlug(c) {
+// A roster link is usable only for KR Forever and a valid character path.
+// Never forward its host or query; collectProfile still verifies the account ID.
+function rosterLink(c) {
   const u=URL.parse(c.character?.href??c.key?.href);
   if (u?.origin!=='https://kr.api.blizzard.com' ||
       u.searchParams.get('namespace')!=='profile-forever-kr') return;
@@ -23,10 +23,25 @@ export function rosterSlug(c) {
   if (parts.length!==5 && !(parts.length===6 && c.realm?.slug &&
       parts[4]===encodeURIComponent(c.realm.slug) && /^[a-z0-9가-힣-]+$/.test(c.realm.slug))) return;
   try {
-    const slug=decodeURIComponent(parts.at(-1));
-    if (cleanName(slug).replaceAll(' ','')===cleanName(c.name).replaceAll(' ',''))
-      return parts.slice(4).map(x=>encodeURIComponent(decodeURIComponent(x))).join('/');
+    const name=cleanName(decodeURIComponent(parts.at(-1)));
+    return {name,slug:parts.slice(4).map(x=>encodeURIComponent(decodeURIComponent(x))).join('/')};
   } catch { /* ignore malformed optional links */ }
+}
+
+// Forever's account API returns a forename and surname separately. Keep
+// already-complete names, and recover a missing surname from a trusted link.
+export function rosterName(c) {
+  const name=cleanName(c.name);
+  if (name.includes(' ')) return name;
+  if (typeof c.surname==='string' && c.surname.trim()) return cleanName(name+' '+c.surname);
+  const link=rosterLink(c);
+  return link?.name.startsWith(name+' ')?link.name:name;
+}
+
+export function rosterSlug(c) {
+  const link=rosterLink(c);
+  if (link && link.name.replaceAll(' ','')===rosterName(c).replaceAll(' ',''))
+    return link.slug;
 }
 
 export async function collectProfile(input, request, now = new Date(), expectedId, slug) {

@@ -216,18 +216,19 @@ function controls() {
       button('계정 동기화',()=>command({action:'sync'})));
     if (integrated) actions.append(button('계정 연동 해제',()=>command({action:'unlink'})));
     const labels={syncing:'상세 수집 중',linked:'동기화 완료',partial:'상세 조회 일부 실패',
-      unavailable:'상세 미제공 (404)',unsupported:'상세 조회 미지원',paused:'자동 확인 종료 · 연동 상태 확인을 누르세요.',
+      unavailable:'상세 미제공',unsupported:'상세 조회 미지원',paused:'자동 확인 종료 · 연동 상태 확인을 누르세요.',
       unverified:'계정 목록 확인 실패',empty:'목록 없음',expired:'인증 만료'};
     const detail=o.state==='partial' && o.errors?.length===o.total && o.errors.every(e=>e.http===404)?'unavailable':o.state;
     access.append(el('strong','Battle.net · 계정 목록 '+(o.total?o.total+'명':'확인 실패')+
-      (o.http?' · HTTP '+o.http:'')),el('p','상세 '+(o.verified??0)+'/'+(o.total??0)+'명 · '+(labels[detail]??'확인 불가')),actions);
+      (o.http && o.http!==200?' · HTTP '+o.http:'')),el('p','상세 '+(o.verified??0)+'/'+(o.total??0)+'명 · '+(labels[detail]??'확인 불가')),actions);
     if (api===viaPopup) access.append(el('p','브라우저의 연결 창을 통해 조회합니다. 최신 목록은 연동 상태 확인을 누르세요.','muted'));
     if (o.at) access.append(el('p','마지막 수집 '+date(o.at),'muted'));
     const grid=el('div',null,'account-roster');
     for (const item of account.summaries??[]) {
       const snapshot=account.profiles.find(p=>p.name===item.name)?.days?.at(-1);
       const error=o.errors?.find(e=>e.name===item.name);
-      const state=error?error.stage+' 확인 실패'+(error.http?' · HTTP '+error.http:'')+
+      const limited=error?.http===404 && error.stage==='기본 정보' && Number.isInteger(item.level) && item.level<10;
+      const state=error?(limited?'10레벨 미만 · 상세 미제공':error.stage+' 확인 실패'+(error.http?' · HTTP '+error.http:''))+
         (snapshot?' · 이전 기록 보기 '+date(snapshot.at):''):snapshot?'장비 보기':o.state==='syncing'?'수집 대기':'상세 없음';
       const line=button('',()=>{
         selected=item.name;metric='레벨';render();

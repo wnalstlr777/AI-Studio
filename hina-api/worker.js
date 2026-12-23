@@ -122,7 +122,9 @@ export class PrivateRoster extends DurableObject {
   // These methods are reachable only by internal Durable Object RPC.
   async save(snapshot) {
     const previous=await this.db.get('profile');
-    const next=record(previous?.name===snapshot.name?previous:null,snapshot);
+    // This object is keyed by the verified account and character IDs, so an
+    // improved full-name mapping must not discard the same character's history.
+    const next=record(previous?{...previous,name:snapshot.name}:null,snapshot);
     if (previous?.crafts) next.crafts=previous.crafts;
     await this.db.put('profile',next);
   }

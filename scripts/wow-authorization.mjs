@@ -1,4 +1,4 @@
-import {cleanName} from './wow-profile.mjs';
+import {rosterName} from './wow-profile.mjs';
 export const path='/profile/user/wow';
 
 const failure=state=>Object.assign(Error('account unavailable'),{state});
@@ -12,7 +12,7 @@ export function roster(data) {
   for (const account of data.wow_accounts) {
     if (!Array.isArray(account.characters)) throw failure('unverified');
     for (const c of account.characters) {
-      const name=cleanName(c.name);
+      const name=rosterName(c);
       if (!Number.isSafeInteger(c.id) || c.id<=0 || (byName.has(name) && byName.get(name)!==c.id))
         throw failure('unverified');
       byName.set(name,c.id);
