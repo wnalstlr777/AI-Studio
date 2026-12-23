@@ -65,3 +65,14 @@ test('dashboard cards open their destination and respect reduced motion', async 
     await page.evaluate(() => window.innerWidth),
   );
 });
+
+test('QA department and common rules expose the data judgment standard', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#departments').getByRole('button', {name: /QA\/최적화팀/}).click();
+  await expect(page.locator('#department-duties')).toContainText('고유 ID·다국어 정규화');
+  await expect(page.locator('#department-duties')).toContainText('부분 응답·누락·충돌');
+  const item = page.locator('#agent-office .item').filter({hasText:'데이터 식별·판정 QA'});
+  await expect(item).toBeVisible();
+  await expect(item.getByRole('link')).toHaveAttribute('href', 'https://github.com/wnalstlr777/AI-Studio/blob/main/rules/data-judgment.md');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth));
+});
