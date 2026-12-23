@@ -66,7 +66,8 @@ try {
       ' slots · '+await board.locator('.wow-emblem[data-src]').count()+' KR sources · '+
       await board.locator('.wow-emblem canvas').count()+' images decoded in viewport · hover OK');
     await page.locator('#wow-cooldowns > summary').click();
-    await page.locator('#wow-trends .signal-row').first().waitFor();
+    await page.locator('#wow-trends .signal').filter({hasText:'최근 등록가'}).waitFor();
+    await page.locator('#wow-trends summary').filter({hasText:'내 거래 기록'}).waitFor();
     await page.locator('#house > summary').click();
     await page.locator('#house [data-view="mine"]').waitFor();
     await page.locator('#house [data-notices] > *').first().waitFor();

@@ -89,6 +89,8 @@ test('manual trades stay distinct from estimates and appear on chart',async({pag
   await page.goto('/#wow-cooldowns');
   const panel=page.locator('#wow-trends');
   await panel.getByRole('button',{name:'달빛 옷감',exact:true}).click();
+  await expect(panel.locator('.signal').filter({hasText:'최근 등록가'})).toBeVisible();
+  await expect(panel.locator('summary').filter({hasText:'내 거래 기록'})).toBeVisible();
   const record=async(kind,price)=>{
     await panel.getByText(/내 거래 기록/).click();
     const form=panel.locator('form');
