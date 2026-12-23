@@ -56,8 +56,12 @@ try {
       if (analysis.rows.some(r=>r.options.some(o=>o.price))) {
         await guide.getByLabel('거래 장비').selectOption('22383');
       }
-      await guide.locator('summary').filter({hasText:/^머리 ·/}).click();
-      await guide.locator('summary').filter({hasText:/^최종 BiS/}).first().click();
+      const head=guide.locator('details[data-slot=HEAD]');
+      await head.locator(':scope > summary').click();
+      const id=analysis.rows.find(row=>row.slot==='HEAD').final;
+      const goal=head.locator('summary[data-item-id="'+id+'"]').filter({hasText:'최종 BiS'});
+      await goal.click();
+      assert.ok(await goal.evaluate(e=>e.parentElement.open));
       assert.ok(await guide.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
     }
     if (market.cooldown) {

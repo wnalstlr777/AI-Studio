@@ -32,6 +32,10 @@ test('Forever protection, upgrade targets, trade chart and re-evaluation',async(
   await guide.getByLabel('거래 장비').selectOption('22383');
   await expect(guide.locator('canvas:not(.wow-emblem canvas)')).toBeVisible();
   await expect(guide).toContainText('12.5골드');
+  const head=guide.locator('details[data-slot=HEAD]');
+  await head.locator(':scope > summary').click();
+  await head.locator('summary[data-item-id="278315"]').filter({hasText:/^최종 BiS/}).click();
+  await expect(head.locator('details[open]')).toHaveCount(1);
   await guide.locator('summary').filter({hasText:/^허리 ·/}).click();
   await guide.getByText(/최종 BiS.*Rootbound Girdle/).click();
   await expect(guide.locator('details[open] > details[open]').getByText(/상실 3세트/)).toBeVisible();

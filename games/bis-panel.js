@@ -114,7 +114,10 @@ export function bisPanel(box,profile,market,briefing) {
       const detail=fold(title+' · '+titleText);
       const baselineStats=equippedStats(baseline);
       const head=detail.firstChild;
-      head.prepend(icon(current?.mediaUrl??meta?.icon,'BiS',current?.quality));
+      const badge=icon(current?.mediaUrl??meta?.icon,'BiS',current?.quality);
+      mark(badge,'gem');
+      head.prepend(badge);
+      head.dataset.itemId=String(id);
       describe(head,[titleText,'#'+id,stats,special[id],option && acquisition(option.source)]);
       detail.append(muted('#'+id+' · '+(meta?.name?'Battle.net KR · ':'')+(entry?'포에버 자료 '+entry.checked:'전정실')),
         text(stats || '고정 능력치 정보 없음'));
@@ -129,6 +132,7 @@ export function bisPanel(box,profile,market,briefing) {
     }
     for (const r of rows) {
       const d=fold(slotNames[r.slot]+' · '+(r.done?'최종 달성':r.best?'교체 후보 '+points(r.best.gain):'비교 필요'));
+      d.dataset.slot=r.slot;
       const current=r.current;
       d.append(text((current?.name??'장비 미확인')+' → '+(r.step?name(r.step.id)+' → ':'')+name(r.final)));
       if (current) d.append(item(current.item,'착용',null,current));
